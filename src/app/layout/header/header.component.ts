@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
+import { UserRole } from '../../core/models/tms.models';
+import { AuthService, DEMO_ACCOUNTS } from '../../core/services/auth.service';
 import { ModuleNavService } from '../../core/services/module-nav.service';
 import { HOME_ROUTE } from '../../core/services/navigation.config';
 import { TmsStoreService } from '../../core/services/tms-store.service';
@@ -35,6 +36,7 @@ export class HeaderComponent {
 
   readonly toggleMobileSidebar = output<void>();
 
+  protected readonly demoRoles: UserRole[] = DEMO_ACCOUNTS.map((a) => a.role);
   protected readonly searchQuery = signal<string>('');
   protected readonly notifQuery = signal<string>('');
   protected readonly searchFocused = signal<boolean>(false);
@@ -186,6 +188,13 @@ export class HeaderComponent {
   protected navigateAndClose(route: string): void {
     this.profileOpen.set(false);
     this.router.navigateByUrl(route);
+  }
+
+  protected switchRole(role: UserRole): void {
+    this.auth.loginAsRole(role);
+    this.profileOpen.set(false);
+    this.toast.info(`Switched to ${role}`, `Modules and menus updated for ${role} role.`);
+    this.router.navigateByUrl(HOME_ROUTE);
   }
 
   protected resetDemo(): void {

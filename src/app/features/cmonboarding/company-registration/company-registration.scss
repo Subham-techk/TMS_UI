@@ -133,25 +133,3 @@
     align-items: stretch;
   }
 }
-
-.server-errors {
-  margin-top: 22px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--danger-bg);
-  border: 1px solid var(--danger-border);
-  color: var(--danger-text);
-  font-size: 13px;
-
-  .server-errors-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 600;
-  }
-
-  ul {
-    margin: 6px 0 0 24px;
-    padding: 0;
-  }
-}

@@ -51,15 +51,8 @@
 
       <div class="form-head">
         <h2>Welcome back</h2>
-        <p>Sign in to open your company workspace.</p>
+        <p>Sign in to open your workspace.</p>
       </div>
-
-      @if (registeredEmail) {
-        <div class="auth-success" role="status">
-          <app-icon name="check" [size]="15" />
-          <span>Company registered. Sign in with your admin email and password.</span>
-        </div>
-      }
 
       <form [formGroup]="form" (ngSubmit)="submitLogin()" class="login-form" novalidate>
         <div class="form-field">
@@ -102,7 +95,7 @@
             </button>
           </div>
           @if (form.controls.password.touched && form.controls.password.invalid) {
-            <span class="form-error">Enter your password.</span>
+            <span class="form-error">Password must be at least 6 characters.</span>
           }
         </div>
 
@@ -113,14 +106,39 @@
           </div>
         }
 
-        <button type="submit" class="btn btn-primary login-submit" [disabled]="submitting()">
-          <span>{{ submitting() ? 'Signing in…' : 'Sign in' }}</span>
+        <button type="submit" class="btn btn-primary login-submit">
+          <span>Sign in</span>
           <app-icon name="arrow-right" [size]="17" />
         </button>
       </form>
 
+      <div class="divider"><span>Demo accounts</span></div>
+
+      <div class="demo-grid">
+        @for (acc of demoAccounts; track acc.id) {
+          <button
+            type="button"
+            class="demo-chip"
+            [class.selected]="selectedRole() === acc.role"
+            [title]="acc.description"
+            (click)="selectDemoRole(acc)"
+            (dblclick)="quickSignIn(acc)"
+          >
+            <span class="demo-avatar">{{ acc.avatarInitials }}</span>
+            <span class="demo-meta">
+              <span class="demo-role">{{ acc.role }}</span>
+              <span class="demo-name">{{ acc.fullName }}</span>
+            </span>
+            @if (selectedRole() === acc.role) {
+              <app-icon name="check" [size]="15" class="demo-check" />
+            }
+          </button>
+        }
+      </div>
+      <p class="demo-hint">Pick a role to fill the form, then sign in. Demo password: <code>password123</code></p>
+
       <p class="register-line">
-        New company?
+        New to Meridian TMS?
         <a routerLink="/company-registration">Register your company</a>
       </p>
     </div>

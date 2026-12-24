@@ -162,9 +162,26 @@
           <div class="profile-card-head">
             <div class="profile-name">{{ auth.currentUser()?.fullName ?? 'Alex Rivera' }}</div>
             <div class="profile-email">{{ auth.currentUser()?.email ?? store.settings().supportEmail }}</div>
-            @if (auth.currentUser()?.tenantName; as company) {
-              <div class="profile-email">{{ company }}</div>
-            }
+          </div>
+
+          <div style="padding:4px 8px 6px;">
+            <div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;">
+              Switch Role View
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px;">
+              @for (r of demoRoles; track r) {
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class.btn-soft]="auth.role() === r"
+                  [class.btn-ghost]="auth.role() !== r"
+                  style="height:28px;font-size:11.5px;justify-content:center;"
+                  (click)="switchRole(r)"
+                >
+                  {{ r }}
+                </button>
+              }
+            </div>
           </div>
 
           <div class="menu-divider"></div>

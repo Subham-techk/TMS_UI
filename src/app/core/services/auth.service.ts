@@ -1,15 +1,55 @@
-import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, map, tap } from 'rxjs';
-import { API_BASE_URL } from '../config/api.config';
-import {
-  ApiResponse,
-  LoginResponse,
-  RegisterCompanyRequest,
-  RegisterCompanyResponse
-} from '../models/api.models';
 import { AuthUser, UserRole } from '../models/tms.models';
+
+export interface DemoAccount extends AuthUser {
+  password: string;
+  description: string;
+}
+
+export const DEMO_ACCOUNTS: DemoAccount[] = [
+  {
+    id: 'USR-ADMIN',
+    fullName: 'Alex Rivera',
+    email: 'admin@meridiantms.io',
+    password: 'password123',
+    role: 'Admin',
+    title: 'Fleet Operations Director',
+    avatarInitials: 'AR',
+    description: 'Full executive access across dispatch, fleet, partners, finance, and settings.'
+  },
+  {
+    id: 'USR-DISP',
+    fullName: 'Maya Lin',
+    email: 'dispatch@meridiantms.io',
+    password: 'password123',
+    role: 'Dispatcher',
+    title: 'Lead Dispatch Coordinator',
+    avatarInitials: 'ML',
+    description: 'Trip bookings, route lanes, vehicle allocation, drivers, and fuel tracking.'
+  },
+  {
+    id: 'USR-ACCT',
+    fullName: 'Jordan Blake',
+    email: 'finance@meridiantms.io',
+    password: 'password123',
+    role: 'Accountant',
+    title: 'Financial Controller',
+    avatarInitials: 'JB',
+    description: 'Income & expense ledger, customer invoicing, payments, and AR reports.'
+  },
+  {
+    id: 'USR-DRV',
+    fullName: 'Marcus Vance',
+    email: 'm.vance@meridiantms.io',
+    password: 'password123',
+    role: 'Driver',
+    title: 'Senior Linehaul Driver',
+    avatarInitials: 'MV',
+    linkedDriverId: 'DRV-201',
+    description: 'Personal trip queue, delivery updates, assigned tractor, and fuel logs.'
+  }
+];
 
 const ROUTE_ROLE_MATRIX: Record<string, UserRole[]> = {
   '/dashboard': ['Admin', 'Dispatcher', 'Accountant', 'Driver'],
@@ -28,97 +68,72 @@ const ROUTE_ROLE_MATRIX: Record<string, UserRole[]> = {
   '/settings': ['Admin']
 };
 
-const ROLE_TITLES: Record<UserRole, string> = {
-  Admin: 'Company Administrator',
-  Dispatcher: 'Dispatcher',
-  Accountant: 'Accountant',
-  Driver: 'Driver'
-};
-
-export const AUTH_STORAGE_KEY = 'meridian_tms_auth_session_v2';
-
-/** What is kept in the browser between page loads. */
-interface AuthSession {
-  token: string;
-  /** ISO time after which the API rejects the token. */
-  expiresAt: string;
-  user: AuthUser;
-}
-
-/** Longest delay setTimeout can hold (about 24 days). */
-const MAX_TIMER_MS = 2_147_483_647;
-
-/**
- * Maps the API's roles onto the roles this app's menus understand.
- * A company's TenantAdmin is the app's Admin; any role the app does not know
- * gets the most limited view.
- */
-export function toUserRole(apiRoles: readonly string[]): UserRole {
-  if (apiRoles.includes('TenantAdmin')) return 'Admin';
-  const known: UserRole[] = ['Admin', 'Dispatcher', 'Accountant', 'Driver'];
-  return known.find((r) => apiRoles.includes(r)) ?? 'Driver';
-}
-
-function initialsOf(fullName: string): string {
-  const letters = fullName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word.charAt(0).toUpperCase())
-    .join('');
-  return letters || 'U';
-}
+const AUTH_STORAGE_KEY = 'meridian_tms_auth_user_v1';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
 
-  private readonly session = signal<AuthSession | null>(this.loadStoredSession());
-  private expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly _currentUser = signal<AuthUser | null>(this.loadStoredUser());
 
-  readonly currentUser = computed<AuthUser | null>(() => this.session()?.user ?? null);
-  readonly isAuthenticated = computed(() => !!this.session());
-  readonly role = computed<UserRole | null>(() => this.session()?.user.role ?? null);
-  /** Bearer token for API calls, or null when signed out. */
-  readonly token = computed<string | null>(() => this.session()?.token ?? null);
+  readonly currentUser = this._currentUser.asReadonly();
+  readonly isAuthenticated = computed(() => !!this._currentUser());
+  readonly role = computed<UserRole | null>(() => this._currentUser()?.role ?? null);
 
-  constructor() {
-    this.scheduleExpiry(this.session());
+  login(email: string, password: string, preferredRole?: UserRole): { ok: boolean; error?: string } {
+    const normalizedEmail = email.trim().toLowerCase();
+    const matched = DEMO_ACCOUNTS.find((a) => a.email.toLowerCase() === normalizedEmail);
+
+    if (matched) {
+      if (password !== matched.password) {
+        return { ok: false, error: 'Incorrect password. Demo password is "password123".' };
+      }
+      this.persistUser(matched);
+      return { ok: true };
+    }
+
+    // Allow custom valid corporate login using selected role when password >= 6 chars
+    if (!normalizedEmail.includes('@') || password.trim().length < 6) {
+      return { ok: false, error: 'Enter a valid email and password (min 6 characters).' };
+    }
+
+    const fallbackRole: UserRole = preferredRole ?? 'Admin';
+    const template = DEMO_ACCOUNTS.find((a) => a.role === fallbackRole) ?? DEMO_ACCOUNTS[0];
+    const namePart = normalizedEmail.split('@')[0].replace(/[._-]+/g, ' ');
+    const formattedName =
+      namePart
+        .split(' ')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ') || template.fullName;
+    const initials = formattedName
+      .split(' ')
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase())
+      .join('');
+
+    this.persistUser({
+      ...template,
+      id: `USR-${fallbackRole.toUpperCase()}`,
+      fullName: formattedName,
+      email: normalizedEmail,
+      avatarInitials: initials || template.avatarInitials
+    });
+    return { ok: true };
   }
 
-  /** Signs in against the API. Errors reach the caller as HttpErrorResponse. */
-  login(email: string, password: string): Observable<AuthUser> {
-    return this.http
-      .post<ApiResponse<LoginResponse>>(`${API_BASE_URL}/auth/login`, { email: email.trim(), password })
-      .pipe(
-        map((response) => {
-          if (!response.data) {
-            throw new Error('Login response had no data.');
-          }
-          return this.toSession(response.data);
-        }),
-        tap((session) => this.startSession(session)),
-        map((session) => session.user)
-      );
-  }
-
-  /** Creates a company and its first administrator. Does not sign in. */
-  registerCompany(request: RegisterCompanyRequest): Observable<RegisterCompanyResponse> {
-    return this.http
-      .post<ApiResponse<RegisterCompanyResponse>>(`${API_BASE_URL}/auth/register-company`, request)
-      .pipe(
-        map((response) => {
-          if (!response.data) {
-            throw new Error('Registration response had no data.');
-          }
-          return response.data;
-        })
-      );
+  loginAsRole(role: UserRole): void {
+    const account = DEMO_ACCOUNTS.find((a) => a.role === role) ?? DEMO_ACCOUNTS[0];
+    this.persistUser(account);
   }
 
   logout(): void {
-    this.clearSession();
+    this._currentUser.set(null);
+    try {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     this.router.navigateByUrl('/login');
   }
 
@@ -129,63 +144,32 @@ export class AuthService {
     return allowed ? allowed.includes(activeRole) : true;
   }
 
-  private toSession(data: LoginResponse): AuthSession {
-    const role = toUserRole(data.roles ?? []);
-    return {
-      token: data.token,
-      expiresAt: data.expiresAt,
-      user: {
-        id: data.userId,
-        fullName: data.fullName,
-        email: data.email,
-        role,
-        title: ROLE_TITLES[role],
-        avatarInitials: initialsOf(data.fullName),
-        tenantId: data.tenantId,
-        tenantName: data.tenantName,
-        branchId: data.branchId
-      }
+  private persistUser(account: AuthUser): void {
+    const user: AuthUser = {
+      id: account.id,
+      fullName: account.fullName,
+      email: account.email,
+      role: account.role,
+      title: account.title,
+      avatarInitials: account.avatarInitials,
+      linkedDriverId: account.linkedDriverId
     };
-  }
-
-  private startSession(session: AuthSession): void {
-    this.session.set(session);
+    this._currentUser.set(user);
     try {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-    } catch {
-      // Storage unavailable: the session still works until the tab closes.
-    }
-    this.scheduleExpiry(session);
-  }
-
-  private clearSession(): void {
-    clearTimeout(this.expiryTimer);
-    this.session.set(null);
-    try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
     } catch {
       // Ignore storage errors
     }
   }
 
-  /** Signs the user out at the moment the token stops being accepted. */
-  private scheduleExpiry(session: AuthSession | null): void {
-    clearTimeout(this.expiryTimer);
-    if (!session) return;
-    const remainingMs = Date.parse(session.expiresAt) - Date.now();
-    this.expiryTimer = setTimeout(() => this.logout(), Math.min(Math.max(remainingMs, 0), MAX_TIMER_MS));
-  }
-
-  private loadStoredSession(): AuthSession | null {
+  private loadStoredUser(): AuthUser | null {
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
       if (!raw) return null;
-      const parsed = JSON.parse(raw) as AuthSession;
-      const expiresAt = Date.parse(parsed?.expiresAt);
-      if (parsed?.token && parsed.user?.email && parsed.user.role && expiresAt > Date.now()) {
+      const parsed = JSON.parse(raw) as AuthUser;
+      if (parsed && parsed.email && parsed.role) {
         return parsed;
       }
-      localStorage.removeItem(AUTH_STORAGE_KEY);
     } catch {
       // Ignore malformed storage
     }
