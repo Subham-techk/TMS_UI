@@ -61,4 +61,52 @@ describe('Transport ERP app', () => {
     expect(TestBed.inject(Router).url).toBe('/login');
   });
 
+  it('gives a role created by the company only the menus ticked for it', async () => {
+    const store = signInWithSampleData('Branch Manager');
+    store.save('roles', { id: '', name: 'Branch Manager', description: '', permissions: ['/sales/lr', '/reports/lr-register'], status: 'Active' });
+    await harness.navigateByUrl('/sales/lr');
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/sales/lr');
+    const menu = document.querySelector('aside.sidebar')!.textContent!;
+    expect(menu).toContain('LR / Bilty');
+    expect(menu).toContain('LR Register');
+    expect(menu).not.toContain('GST Register');
+    expect(menu).not.toContain('Bookings');
+    expect(menu).not.toContain('Dispatch');
+    expect(menu).not.toContain('Administration');
+    await harness.navigateByUrl('/reports/lr-register');
+    expect(TestBed.inject(Router).url).toBe('/reports/lr-register');
+    await harness.navigateByUrl('/reports/gst');
+    expect(TestBed.inject(Router).url).toBe('/dashboard');
+    await harness.navigateByUrl('/admin/roles');
+    expect(TestBed.inject(Router).url).toBe('/dashboard');
+  });
+
+  it('lets the company change a standard role, but never the admin', async () => {
+    const store = signInWithSampleData('Dispatcher');
+    await harness.navigateByUrl('/dispatch/trips');
+    expect(TestBed.inject(Router).url).toBe('/dispatch/trips');
+    store.save('roles', { id: '', name: 'Dispatcher', description: '', permissions: ['/sales/lr'], status: 'Active' });
+    await harness.navigateByUrl('/masters/vehicles');
+    expect(TestBed.inject(Router).url).toBe('/dashboard');
+    await harness.navigateByUrl('/sales/lr');
+    expect(TestBed.inject(Router).url).toBe('/sales/lr');
+
+    const admin = signInWithSampleData('Admin');
+    admin.save('roles', { id: '', name: 'Admin', description: '', permissions: [], status: 'Inactive' });
+    await harness.navigateByUrl('/admin/roles');
+    harness.detectChanges();
+    expect(TestBed.inject(Router).url).toBe('/admin/roles');
+    expect(text()).toContain('Roles & Permissions');
+    expect(text()).toContain('Full access. Cannot be changed.');
+  });
+
+  it('opens only the dashboard for a role that is switched off or unknown', async () => {
+    const store = signInWithSampleData('Temp Staff');
+    await harness.navigateByUrl('/sales/lr');
+    expect(TestBed.inject(Router).url).toBe('/dashboard');
+    store.save('roles', { id: '', name: 'Temp Staff', description: '', permissions: ['/sales/lr'], status: 'Inactive' });
+    await harness.navigateByUrl('/sales/lr');
+    expect(TestBed.inject(Router).url).toBe('/dashboard');
+  });
 });

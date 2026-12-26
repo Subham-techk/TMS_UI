@@ -108,7 +108,8 @@ export const APP_MODULES: AppModule[] = [
     items: [
       { label: 'Company Profile', route: '/admin/company', icon: 'building', roles: ['Admin'], hint: 'GST, bank, numbering and terms' },
       { label: 'Branches', route: '/admin/branches', icon: 'map-pin', roles: ['Admin'], hint: 'Offices and hubs' },
-      { label: 'Users & Roles', route: '/admin/users', icon: 'users', roles: ['Admin'], hint: 'Staff and their access role' }
+      { label: 'Users', route: '/admin/users', icon: 'users', roles: ['Admin'], hint: 'Staff and the role each one has' },
+      { label: 'Roles & Permissions', route: '/admin/roles', icon: 'shield', roles: ['Admin'], hint: 'Which menus each role can open' }
     ]
   }
 ];

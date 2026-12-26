@@ -21,7 +21,7 @@ The Angular UI keeps **no business data in the browser**. It reads everything fr
 { "id": "U1", "fullName": "Asha Rao", "email": "owner@newco.example", "role": "Admin", "linkedDriverId": "" }
 ```
 
-- `role` must be one of `Admin`, `Dispatcher`, `Accountant`, `Driver`. The menu and screens open by role.
+- `role` is the role **name**: one of the standard four (`Admin`, `Dispatcher`, `Accountant`, `Driver`) or the name of a role the company created in `/roles`. Menus and screens open by role (section 4).
 - `linkedDriverId` is only for the `Driver` role: the `id` of that person's record in `/drivers`.
 - `title` and `avatarInitials` are optional; the UI fills them if they are missing.
 
@@ -51,7 +51,7 @@ The server must: create the company, create the admin user (role `Admin`), creat
 
 ## 3. Data resources
 
-All 21 resources have the same four endpoints:
+All 22 resources have the same four endpoints:
 
 | Method | Path | Meaning | Response |
 |---|---|---|---|
@@ -70,7 +70,8 @@ All 21 resources have the same four endpoints:
 | `/materials` | Masters › Materials | `Material` |
 | `/rate-contracts` | Masters › Rate Contracts | `RateContract` |
 | `/branches` | Administration › Branches | `Branch` |
-| `/users` | Administration › Users & Roles | `ErpUser` |
+| `/roles` | Administration › Roles & Permissions | `Role` – see section 4 |
+| `/users` | Administration › Users | `ErpUser` (`role` holds the role **name**) |
 | `/quotations` | Booking › Quotations | `Quotation` |
 | `/bookings` | Booking › Bookings | `Booking` |
 | `/lorry-receipts` | Booking › LR / Bilty, Dispatch › POD | `LorryReceipt` (with `items[]`, `pod`) |
@@ -94,15 +95,45 @@ The path of each resource can be changed in one place: `RESOURCE` in `api.config
 4. **Document numbers come from the UI** (`lrNo`, `tripNo`, `invoiceNo`, `bookingNo`, `receiptNo` …, format `PREFIX/26-27/0001`). Put a unique index on them per company and return `409` when a number already exists; the UI then shows the message and reads the data again.
 5. **One screen action can send several calls**, one after the other, in this order: all `POST`s, then `PUT`s, then `DELETE`s. Example – creating a trip sends `POST /trips`, then `PUT /vehicles/{id}`, `PUT /drivers/{id}` and `PUT /lorry-receipts/{id}` (status and trip link). The status changes are worked out in the UI; the server only has to save what it receives.
 6. **Errors:** return a suitable status (`400` validation, `401` no/expired token, `403` not allowed, `404` not found, `409` duplicate) with a body `{ "message": "text for the user" }`. The UI shows `message` as it is.
-7. **Roles:** if a role may not read a resource, return `403` on its `GET`; the UI treats that list as empty for that user. Suggested access: `Admin` everything; `Dispatcher` masters, booking, dispatch, fleet; `Accountant` customers, vendors, billing and accounts, reports; `Driver` own trips, fuel.
+7. **Access by role:** if a role may not read a resource, return `403` on its `GET`; the UI treats that list as empty for that user. `GET /roles` must be readable by **every** signed-in user, because the UI needs it to build that user's menu. Only `Admin` may `POST`/`PUT`/`DELETE` on `/roles` and `/users`.
 
 ### What the UI calls, and when
 
-- **After sign-in / page refresh:** `GET /auth/me` (refresh only), then in parallel `GET /company`, `GET /alerts/read` and `GET` on all 21 resources (23 calls). Screens open only after all of them have answered.
+- **After sign-in / page refresh:** `GET /auth/me` (refresh only), then in parallel `GET /company`, `GET /alerts/read` and `GET` on all 22 resources (24 calls). Screens open only after all of them have answered.
 - **While working:** only the writes described above. Lists are not fetched again on every screen; they are fetched again only after a failed write or a new sign-in.
 - **Reports and dashboard** are calculated in the UI from the loaded data. There are no report endpoints.
 
-## 4. Known limits of this contract
+## 4. Roles and dynamic menu
+
+The menu a user sees is decided by the user's role. The list of screens is fixed in the UI; **which role gets which screen is data** and is edited by the Admin on *Administration › Roles & Permissions*.
+
+A `Role` record:
+
+```json
+{
+  "id": "ROL-my4bd4it7m8j4",
+  "name": "Branch Manager",
+  "description": "Runs one branch",
+  "permissions": ["/sales/bookings", "/sales/lr", "/dispatch/trips", "/reports/lr-register"],
+  "status": "Active"
+}
+```
+
+- `permissions` is the list of menu routes the role may open. The server only stores the strings; it does not need to understand them. The full list of routes is in `src/app/core/services/navigation.config.ts`.
+- **Standard roles need no rows.** `Admin`, `Dispatcher`, `Accountant` and `Driver` work with an empty `/roles` table: the UI knows their standard menus. A new company therefore starts with `GET /roles` → `[]`.
+- If the Admin changes a standard role, the UI saves a row with that same `name` (for example `"Dispatcher"`); that row then replaces the standard menus. Deleting the row puts the standard menus back.
+- `Admin` always has every screen, whatever is stored. The Dashboard is open to every role.
+- A role with `"status": "Inactive"`, or a user whose role name matches nothing, gets only the Dashboard.
+- Put a unique index on (`companyId`, `name`).
+- When a custom role is renamed, the UI also sends `PUT /users/{id}` for each user of that role with the new name.
+
+How the UI uses it: after sign-in it reads `/roles`, finds the row whose `name` equals `user.role` (ignoring upper/lower case) and shows only those menus; opening any other screen by URL sends the user back to the Dashboard. A change made by the Admin reaches another user the next time that user signs in or refreshes the page.
+
+**This hides menus; it does not protect data.** The server must also check the role on every endpoint (rule 7), otherwise a user could call the API directly.
+
+The `Driver` role name has one extra meaning in the UI: a user with exactly this role sees only the trips of the driver in `user.linkedDriverId`, and no freight amounts.
+
+## 5. Known limits of this contract
 
 - All records of a company are loaded at sign-in (no paging). This is fine for a few thousand LRs; for larger volumes add date filters/paging to the list endpoints and the UI lists.
 - Calls of one action are separate requests, not one database transaction. If one in the middle fails, the earlier ones stay saved; the UI then reloads to show the real state.

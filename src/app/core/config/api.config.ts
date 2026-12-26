@@ -13,6 +13,7 @@ export const RESOURCE: Record<CollectionKey, string> = {
   materials: 'materials',
   rates: 'rate-contracts',
   branches: 'branches',
+  roles: 'roles',
   users: 'users',
   quotations: 'quotations',
   bookings: 'bookings',

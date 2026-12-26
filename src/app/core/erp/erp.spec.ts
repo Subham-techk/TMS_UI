@@ -5,9 +5,23 @@ import { ErpStore } from './erp-store.service';
 import { findRate, lrTotal } from './erp.calc';
 import { LorryReceipt, Trip } from './erp.models';
 import { sampleData } from './erp.seed';
+import { roleCan, roleNames, standardScreens } from './roles.util';
 import { addDays, amountInWords, computeFreight, computeGst, finYear, gstinMismatch, inr, PATTERNS, today } from './erp.util';
 
 describe('ERP rules', () => {
+  it('decides menus from the saved role first, then from the standard roles', () => {
+    const own = [{ id: 'R1', name: 'Branch Manager', description: '', permissions: ['/sales/lr'], status: 'Active' as const }, { id: 'R2', name: 'Old Role', description: '', permissions: ['/sales/lr'], status: 'Inactive' as const }];
+    expect(roleNames(own)).toEqual(['Admin', 'Dispatcher', 'Accountant', 'Driver', 'Branch Manager']);
+    expect(roleCan('Branch Manager', '/sales/lr', own)).toBeTrue();
+    expect(roleCan('branch manager', '/accounts/invoices', own)).toBeFalse();
+    expect(roleCan('Old Role', '/sales/lr', own)).toBeFalse();
+    expect(roleCan('Old Role', '/dashboard', own)).toBeTrue();
+    expect(roleCan('Accountant', '/accounts/invoices', own)).toBeTrue();
+    expect(roleCan('Accountant', '/masters/vehicles', own)).toBeFalse();
+    expect(roleCan('Admin', '/admin/roles', [{ ...own[0], name: 'Admin', permissions: [] }])).toBeTrue();
+    expect(standardScreens('Driver')).toEqual(['/dashboard', '/dispatch/trips', '/dispatch/tracking', '/fleet/fuel']);
+  });
+
   it('splits GST by state and keeps RCM tax out of the invoice total', () => {
     expect(computeGst(100000, 'Forward 18%', 'Maharashtra', 'Maharashtra')).toEqual(jasmine.objectContaining({ cgst: 9000, sgst: 9000, igst: 0, total: 118000 }));
     expect(computeGst(100000, 'Forward 18%', 'Maharashtra', 'Gujarat')).toEqual(jasmine.objectContaining({ cgst: 0, igst: 18000, total: 118000 }));

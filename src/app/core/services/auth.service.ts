@@ -3,9 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { ApiService, apiError } from '../api/api.service';
 import { SessionService } from '../api/session.service';
-import { CompanyProfile } from '../erp/erp.models';
-import { AuthUser, UserRole } from '../models/auth.models';
-import { ROUTE_ROLES } from './navigation.config';
+import { CompanyProfile, Role } from '../erp/erp.models';
+import { roleCan } from '../erp/roles.util';
+import { AuthUser } from '../models/auth.models';
 
 /** Response of `POST /auth/login` and `POST /auth/register`. */
 export interface AuthResponse { token: string; user: AuthUser; }
@@ -18,7 +18,7 @@ export interface RegisterRequest {
 
 export interface AuthResult { ok: boolean; error?: string; }
 
-const ROLE_TITLE: Record<UserRole, string> = { Admin: 'Company Admin', Dispatcher: 'Traffic In-charge', Accountant: 'Accounts', Driver: 'Driver' };
+const ROLE_TITLE: Record<string, string> = { Admin: 'Company Admin', Dispatcher: 'Traffic In-charge', Accountant: 'Accounts', Driver: 'Driver' };
 const initialsOf = (name: string): string => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'U';
 
 @Injectable({ providedIn: 'root' })
@@ -30,7 +30,9 @@ export class AuthService {
 
   readonly currentUser = this._currentUser.asReadonly();
   readonly isAuthenticated = computed(() => !!this._currentUser());
-  readonly role = computed<UserRole | null>(() => this._currentUser()?.role ?? null);
+  readonly role = computed<string | null>(() => this._currentUser()?.role ?? null);
+  /** Roles saved by the company. The data store keeps this in step with `/roles`. */
+  readonly roles = signal<readonly Role[]>([]);
 
   constructor() {
     // The interceptor clears the token when the server answers 401; drop the user with it.
@@ -80,11 +82,10 @@ export class AuthService {
     this.router.navigateByUrl('/login');
   }
 
-  canAccessRoute(route: string, roleOverride?: UserRole | null): boolean {
-    const activeRole = roleOverride ?? this.role();
-    if (!activeRole) return false;
-    const allowed = ROUTE_ROLES[route];
-    return allowed ? allowed.includes(activeRole) : true;
+  /** Whether the signed-in user's role may open a menu route. Menu, search, dashboard and route guard all ask here. */
+  canAccessRoute(route: string): boolean {
+    const role = this.role();
+    return !!role && roleCan(role, route, this.roles());
   }
 
   private accept(res: AuthResponse | null): AuthResult {

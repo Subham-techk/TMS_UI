@@ -45,13 +45,15 @@ export class LoginComponent {
     this.authError.set(null);
     this.busy.set(true);
     const res = await this.auth.signIn(email, password);
-    this.busy.set(false);
     if (!res.ok) {
+      this.busy.set(false);
       this.authError.set(res.error ?? 'Authentication failed.');
       return;
     }
     const user = this.auth.currentUser();
     this.toast.success(`Welcome, ${user?.fullName ?? 'User'}`, `Signed in as ${user?.role}.`);
-    this.router.navigateByUrl(LANDING_ROUTE);
+    // The button stays busy while the company's data and roles are read.
+    await this.router.navigateByUrl(LANDING_ROUTE);
+    this.busy.set(false);
   }
 }
