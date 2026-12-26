@@ -3,6 +3,7 @@ import type {
 } from '../../core/erp/erp.models';
 import type { ErpStore } from '../../core/erp/erp-store.service';
 import { findRate } from '../../core/erp/erp.calc';
+import { roleNames } from '../../core/erp/roles.util';
 import { BUSINESS_TYPES, EXPENSE_HEADS, FREIGHT_TERMS, GST_MECHANISMS, INCOME_HEADS, PACKING, PAY_MODES, RATE_BASIS, VEHICLE_TYPES } from '../../core/erp/erp.lists';
 import { PATTERNS, STATES, addDays, computeFreight, gstinMismatch, inr, inrShort, num, round2, sum, today } from '../../core/erp/erp.util';
 import type { CrudConfig, FieldDef } from '../../shared/components/crud-page/crud.types';
@@ -258,10 +259,10 @@ export const BRANCHES: CrudConfig<Branch> = {
 };
 
 export const USERS: CrudConfig<ErpUser> = {
-  key: 'users', eyebrow: 'Administration', title: 'Users & Roles', singular: 'User',
-  subtitle: 'Staff list with the role that decides which menus they see.',
-  note: 'This is the staff register. Individual logins for these users start working once the login API is connected.',
-  statusField: 'role', statusValues: ['Admin', 'Dispatcher', 'Accountant', 'Driver'],
+  key: 'users', eyebrow: 'Administration', title: 'Users', singular: 'User',
+  subtitle: 'Staff list with the role that decides which menus each person sees.',
+  note: 'Menus of each role are set on the Roles & Permissions screen.',
+  statusField: 'status', statusValues: ACTIVE,
   search: (u) => `${u.name} ${u.email} ${u.phone} ${u.role}`,
   columns: [
     { key: 'name', label: 'User', value: (u) => u.name, sub: (u) => u.email }, { key: 'phone', label: 'Mobile', value: (u) => u.phone }, { key: 'role', label: 'Role', value: (u) => u.role },
@@ -269,7 +270,7 @@ export const USERS: CrudConfig<ErpUser> = {
   ],
   blank: (s) => ({ id: '', name: '', email: '', phone: '', role: 'Dispatcher', branchId: s.branches()[0]?.id ?? '', status: 'Active' }),
   validate: (u, s) => (duplicate(s.data().users, u, (x) => x.email) ? 'Another user already has this email.' : null),
-  sections: [{ title: 'User', fields: [f('name', 'Full Name', { required: true }), f('email', 'Email', { required: true, pattern: /^\S+@\S+\.\S+$/, patternMsg: 'Enter a valid email.' }), mobile('phone', 'Mobile', true), sel('role', 'Role', ['Admin', 'Dispatcher', 'Accountant', 'Driver'], { required: true, hint: 'Admin: everything. Dispatcher: booking to POD. Accountant: billing and reports.' }), sel('branchId', 'Branch', branchOpts, { required: true }), sel('status', 'Status', ACTIVE)] }]
+  sections: [{ title: 'User', fields: [f('name', 'Full Name', { required: true }), f('email', 'Email', { required: true, pattern: /^\S+@\S+\.\S+$/, patternMsg: 'Enter a valid email.' }), mobile('phone', 'Mobile', true), sel('role', 'Role', (s) => roleNames(s.data().roles).map((r) => ({ value: r, label: r })), { required: true, hint: 'The role decides which menus this user can open.' }), sel('branchId', 'Branch', branchOpts, { required: true }), sel('status', 'Status', ACTIVE)] }]
 };
 
 export const QUOTATIONS: CrudConfig<Quotation> = {

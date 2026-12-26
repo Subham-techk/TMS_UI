@@ -28,8 +28,8 @@ export class DashboardComponent {
   private readonly router = inject(Router);
 
   protected readonly role = computed(() => this.auth.role() ?? 'Admin');
-  protected readonly ops = computed(() => this.role() === 'Admin' || this.role() === 'Dispatcher');
-  protected readonly finance = computed(() => this.role() === 'Admin' || this.role() === 'Accountant');
+  protected readonly ops = computed(() => this.auth.canAccessRoute('/sales/bookings'));
+  protected readonly finance = computed(() => this.auth.canAccessRoute('/accounts/invoices'));
   protected readonly isDriver = computed(() => this.role() === 'Driver');
   protected readonly firstName = computed(() => (this.auth.currentUser()?.fullName ?? 'there').split(' ')[0]);
   protected readonly greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';

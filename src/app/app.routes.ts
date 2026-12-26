@@ -1,6 +1,5 @@
 import { Route, Routes } from '@angular/router';
 import { authGuard, guestGuard, roleGuard } from './core/guards/auth.guard';
-import { ROUTE_ROLES } from './core/services/navigation.config';
 import { ShellComponent } from './layout/shell/shell.component';
 import type { CrudConfig } from './shared/components/crud-page/crud.types';
 
@@ -8,9 +7,9 @@ const APP = 'Meridian TMS';
 const configs = () => import('./features/erp/crud.configs');
 type ConfigName = Exclude<keyof Awaited<ReturnType<typeof configs>>, 'BUSINESS_TYPES'>;
 
-/** A menu screen. Its allowed roles come from the navigation config, so menu and guard never disagree. */
+/** A menu screen. The guard asks the same permission check as the menu, so the two never disagree. */
 function page(path: string, title: string, extra: Partial<Route>): Route {
-  return { path, title: `${title} · ${APP}`, canActivate: [roleGuard], ...extra, data: { roles: ROUTE_ROLES[`/${path.replace('/:tab', '')}`] ?? ROUTE_ROLES[`/${path}`], ...extra.data } };
+  return { path, title: `${title} · ${APP}`, canActivate: [roleGuard], ...extra };
 }
 
 /** A list-and-form screen driven by a config object. */
@@ -70,14 +69,15 @@ export const routes: Routes = [
 
       { path: 'reports', pathMatch: 'full', redirectTo: 'reports/trip-profit' },
       {
-        path: 'reports/:tab', title: `Reports · ${APP}`, canActivate: [roleGuard], data: { roles: ROUTE_ROLES['/reports/trip-profit'] },
+        path: 'reports/:tab', title: `Reports · ${APP}`, canActivate: [roleGuard],
         canMatch: [(_r: Route, segments: { path: string }[]) => REPORT_TABS.includes(segments[1]?.path)],
         loadComponent: () => import('./features/erp/reports.component').then((m) => m.ReportsComponent)
       },
 
       page('admin/company', 'Company Profile', { loadComponent: () => import('./features/erp/company.component').then((m) => m.CompanyComponent) }),
       crud('admin/branches', 'Branches', 'BRANCHES'),
-      crud('admin/users', 'Users & Roles', 'USERS')
+      crud('admin/users', 'Users', 'USERS'),
+      page('admin/roles', 'Roles & Permissions', { loadComponent: () => import('./features/erp/roles.component').then((m) => m.RolesComponent) })
     ]
   },
   { path: '**', redirectTo: 'dashboard' }

@@ -185,6 +185,15 @@ export interface Branch {
   status: 'Active' | 'Inactive';
 }
 
+/** A role the company created, or its own version of a standard role. `permissions` are the menu routes it may open. */
+export interface Role {
+  id: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  status: 'Active' | 'Inactive';
+}
+
 export interface ErpUser {
   id: string;
   name: string;
@@ -488,6 +497,7 @@ export interface ErpData {
   materials: Material[];
   rates: RateContract[];
   branches: Branch[];
+  roles: Role[];
   users: ErpUser[];
   quotations: Quotation[];
   bookings: Booking[];

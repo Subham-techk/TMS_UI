@@ -10,8 +10,8 @@ import { sampleData } from './erp.seed';
 export const API_TEST_PROVIDERS = [provideHttpClient(), provideHttpClientTesting()];
 
 /** Signs a user of the given role in and fills the store with the sample company, without any HTTP call. */
-export function signInWithSampleData(role: UserRole = 'Admin'): ErpStore {
-  TestBed.inject(AuthService).startSession('test-token', { id: `USR-${role}`, fullName: `${role} User`, email: `${role.toLowerCase()}@example.com`, role, title: '', avatarInitials: '' });
+export function signInWithSampleData(role: UserRole | string = 'Admin'): ErpStore {
+  TestBed.inject(AuthService).startSession('test-token', { id: `USR-${role.replace(/\s/g, '')}`, fullName: `${role} User`, email: `${role.toLowerCase().replace(/\s/g, '')}@example.com`, role, title: '', avatarInitials: '' });
   const store = TestBed.inject(ErpStore);
   TestBed.tick();
   store.hydrate(sampleData());

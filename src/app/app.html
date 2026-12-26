@@ -1,1 +1,7 @@
 <router-outlet />
+@if (store.status() === 'loading') {
+  <div class="app-loading" role="status" aria-live="polite">
+    <span class="app-spinner" aria-hidden="true"></span>
+    <p>Loading your company data…</p>
+  </div>
+}

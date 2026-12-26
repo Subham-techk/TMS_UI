@@ -31,7 +31,7 @@ export const BLANK_COMPANY: CompanyProfile = {
 
 export function emptyData(company: CompanyProfile): ErpData {
   return {
-    company, customers: [], vendors: [], vehicles: [], drivers: [], routes: [], materials: [], rates: [], branches: [], users: [],
+    company, customers: [], vendors: [], vehicles: [], drivers: [], routes: [], materials: [], rates: [], branches: [], roles: [], users: [],
     quotations: [], bookings: [], lrs: [], trips: [], fuel: [], maintenance: [], tyres: [], invoices: [], receipts: [],
     vendorPayments: [], settlements: [], vouchers: [], readAlerts: []
   };

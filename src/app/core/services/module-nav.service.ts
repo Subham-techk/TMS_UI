@@ -25,10 +25,9 @@ export class ModuleNavService {
 
   /** Modules and menu items the signed-in role is allowed to open. */
   readonly visibleModules = computed<AppModule[]>(() => {
-    const role = this.auth.role();
     return APP_MODULES.map((m) => ({
       ...m,
-      items: m.items.filter((i) => this.auth.canAccessRoute(i.route, role))
+      items: m.items.filter((i) => this.auth.canAccessRoute(i.route))
     })).filter((m) => m.items.length > 0);
   });
 

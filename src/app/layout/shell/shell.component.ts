@@ -11,25 +11,18 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
   standalone: true,
   imports: [RouterOutlet, SidebarComponent, HeaderComponent, ToastContainerComponent],
   template: `
-    @if (store.status() !== 'ready') {
-      <div class="boot-screen" role="status" aria-live="polite">
-        @if (store.status() === 'error') {
-          <div class="boot-card">
-            <h2>Could not load your data</h2>
-            <p>{{ store.loadError() }}</p>
-            <div class="boot-actions">
-              <button type="button" class="btn btn-primary" (click)="store.reload()">Try Again</button>
-              <button type="button" class="btn btn-secondary" (click)="auth.logout()">Sign Out</button>
-            </div>
+    @if (store.status() === 'error') {
+      <div class="boot-screen" role="alert">
+        <div class="boot-card">
+          <h2>Could not load your data</h2>
+          <p>{{ store.loadError() }}</p>
+          <div class="boot-actions">
+            <button type="button" class="btn btn-primary" (click)="store.reload()">Try Again</button>
+            <button type="button" class="btn btn-secondary" (click)="auth.logout()">Sign Out</button>
           </div>
-        } @else {
-          <div class="boot-card">
-            <span class="boot-spinner" aria-hidden="true"></span>
-            <p>Loading your company data…</p>
-          </div>
-        }
+        </div>
       </div>
-    } @else {
+    } @else if (store.status() === 'ready') {
     <div
       class="erp-shell"
       [class.sidebar-collapsed]="sidebarCollapsed()"
@@ -65,9 +58,6 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
       .boot-card { max-width: 460px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--text-muted); font-size: 14px; }
       .boot-card h2 { font-size: 20px; color: var(--text-primary); }
       .boot-actions { display: flex; gap: 10px; margin-top: 8px; }
-      .boot-spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--border-color); border-top-color: var(--primary-600); animation: boot-spin 0.8s linear infinite; }
-      @keyframes boot-spin { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation-duration: 2.4s; } }
       .erp-main {
         flex: 1;
         min-width: 0;

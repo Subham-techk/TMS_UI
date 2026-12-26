@@ -102,8 +102,13 @@ export class ErpStore {
     this.epoch++;
     this.queue = [];
     this.base = null;
-    this.data.set(data);
+    this.setData(data);
     this.status.set('ready');
+  }
+
+  private setData(d: ErpData): void {
+    this.data.set(d);
+    this.auth.roles.set(d.roles);
   }
 
   private reset(): void {
@@ -112,7 +117,7 @@ export class ErpStore {
     this.base = null;
     this.loading = null;
     this.pendingWrites.set(0);
-    this.data.set(emptyData(BLANK_COMPANY));
+    this.setData(emptyData(BLANK_COMPANY));
     this.status.set('idle');
     this.loadError.set(null);
   }
@@ -136,7 +141,7 @@ export class ErpStore {
       const next: ErpData = { ...emptyData({ ...BLANK_COMPANY, ...company }), readAlerts };
       COLLECTIONS.forEach((k, i) => ((next as unknown as Record<string, unknown>)[k] = lists[i]));
       this.base = null;
-      this.data.set(next);
+      this.setData(next);
       this.status.set('ready');
       return true;
     } catch (e) {
@@ -161,7 +166,7 @@ export class ErpStore {
       const epoch = this.epoch;
       queueMicrotask(() => { if (epoch === this.epoch) this.flush(); });
     }
-    this.data.set(after);
+    this.setData(after);
   }
 
   private flush(): void {
@@ -291,6 +296,11 @@ export class ErpStore {
       case 'drivers': return say(d.trips.filter((t) => t.driverId === id).length, 'trips');
       case 'branches': return say(d.bookings.filter((b) => b.branchId === id).length + d.users.filter((u) => u.branchId === id).length, 'bookings or users');
       case 'bookings': return d.lrs.some((l) => l.bookingId === id) ? 'An LR is already made against this booking. Cancel the booking instead.' : null;
+      case 'roles': {
+        const role = d.roles.find((r) => r.id === id);
+        const n = role ? d.users.filter((u) => u.role === role.name).length : 0;
+        return n ? `${n} user(s) have this role. Give them another role first.` : null;
+      }
       case 'quotations': return d.bookings.some((b) => b.quotationId === id) ? 'This quotation is already converted to a booking.' : null;
       default: return null;
     }
