@@ -2,100 +2,59 @@
   <div class="sidebar-backdrop" (click)="closeMobile.emit()"></div>
 }
 
-@if (nav.activeModule(); as mod) {
-  <aside
-    class="sidebar"
-    [class.collapsed]="collapsed()"
-    [class.mobile-open]="mobileOpen()"
-    [style.--accent]="mod.accent"
-    aria-label="Module navigation"
-  >
-    <div class="sidebar-brand">
-      <a [routerLink]="homeRoute" class="brand-link" (click)="onLinkClick()">
-        <div class="brand-mark">
-          <app-icon name="truck" [size]="20" />
-        </div>
-        @if (!collapsed()) {
-          <div class="brand-text">
-            <span class="brand-name">{{ store.settings().companyName.split(' ')[0] }} TMS</span>
-            <span class="brand-sub">Transport &amp; Fleet ERP</span>
-          </div>
-        }
-      </a>
-      <button
-        type="button"
-        class="collapse-btn desktop-only"
-        (click)="toggleCollapse.emit()"
-        [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-        [title]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-      >
-        <app-icon [name]="collapsed() ? 'chevron-right' : 'chevron-left'" [size]="16" />
-      </button>
-    </div>
-
-    <a
-      [routerLink]="homeRoute"
-      class="back-link"
-      [title]="collapsed() ? 'All modules' : ''"
-      (click)="onLinkClick()"
-    >
-      <app-icon name="grid" [size]="16" />
+<aside class="sidebar" [class.collapsed]="collapsed()" [class.mobile-open]="mobileOpen()" aria-label="Main menu">
+  <div class="sidebar-brand">
+    <a [routerLink]="landingRoute" class="brand-link" (click)="onLinkClick()">
+      <div class="brand-mark"><app-icon name="truck" [size]="20" /></div>
       @if (!collapsed()) {
-        <span>All Modules</span>
+        <div class="brand-text">
+          <span class="brand-name">{{ store.company().name }}</span>
+          <span class="brand-sub">Transport ERP</span>
+        </div>
       }
     </a>
+    <button type="button" class="collapse-btn desktop-only" (click)="toggleCollapse.emit()" [attr.aria-label]="collapsed() ? 'Expand menu' : 'Collapse menu'" [title]="collapsed() ? 'Expand menu' : 'Collapse menu'">
+      <app-icon [name]="collapsed() ? 'chevron-right' : 'chevron-left'" [size]="16" />
+    </button>
+  </div>
 
-    <div class="module-head" [title]="collapsed() ? mod.label : ''">
-      <span class="module-head-icon"><app-icon [name]="mod.icon" [size]="19" /></span>
-      @if (!collapsed()) {
-        <div class="module-head-text">
-          <span class="module-head-name">{{ mod.label }}</span>
-          <span class="module-head-sub">{{ mod.tagline }}</span>
-        </div>
-      }
-    </div>
-
-    <nav class="sidebar-nav">
-      @if (!collapsed()) {
-        <div class="section-label">Menu</div>
-      }
-      @for (item of mod.items; track item.route) {
-        <a
-          [routerLink]="item.route"
-          routerLinkActive="active"
-          [routerLinkActiveOptions]="{ exact: item.route === '/parties' }"
-          class="nav-item"
-          [title]="collapsed() ? item.label : ''"
-          (click)="onLinkClick()"
-        >
-          <span class="nav-icon"><app-icon [name]="item.icon" [size]="18" /></span>
-          @if (!collapsed()) {
-            <span class="nav-label">{{ item.label }}</span>
-          }
+  <nav class="sidebar-nav">
+    @for (mod of nav.visibleModules(); track mod.id) {
+      @if (mod.items.length === 1) {
+        <a [routerLink]="mod.items[0].route" routerLinkActive="active" class="nav-item" [style.--accent]="mod.accent" [title]="collapsed() ? mod.label : ''" (click)="onLinkClick()">
+          <span class="nav-icon"><app-icon [name]="mod.icon" [size]="18" /></span>
+          @if (!collapsed()) { <span class="nav-label">{{ mod.items[0].label }}</span> }
         </a>
-      }
-    </nav>
-
-    @if (otherModules().length) {
-      <div class="sidebar-footer">
-        @if (!collapsed()) {
-          <div class="section-label">Switch module</div>
-        }
-        <div class="switch-row">
-          @for (m of otherModules(); track m.id) {
-            <a
-              [routerLink]="m.items[0].route"
-              class="switch-btn"
-              [style.--accent]="m.accent"
-              [title]="m.label"
-              [attr.aria-label]="'Open ' + m.label"
-              (click)="onLinkClick()"
-            >
-              <app-icon [name]="m.icon" [size]="16" />
-            </a>
+      } @else if (collapsed()) {
+        <a [routerLink]="mod.items[0].route" class="nav-item" [class.active]="nav.activeModule()?.id === mod.id" [style.--accent]="mod.accent" [title]="mod.label" (click)="onLinkClick()">
+          <span class="nav-icon"><app-icon [name]="mod.icon" [size]="18" /></span>
+        </a>
+      } @else {
+        <div class="nav-group" [style.--accent]="mod.accent">
+          <button type="button" class="nav-item group-head" [class.current]="nav.activeModule()?.id === mod.id" [attr.aria-expanded]="openGroup() === mod.id" (click)="toggle(mod.id)">
+            <span class="nav-icon"><app-icon [name]="mod.icon" [size]="18" /></span>
+            <span class="nav-label">{{ mod.label }}</span>
+            <app-icon name="chevron-down" [size]="14" class="group-caret" [class.open]="openGroup() === mod.id" />
+          </button>
+          @if (openGroup() === mod.id) {
+            <div class="group-items">
+              @for (item of mod.items; track item.route) {
+                <a [routerLink]="item.route" routerLinkActive="active" class="sub-item" (click)="onLinkClick()">
+                  <span class="nav-label">{{ item.label }}</span>
+                  @if (badge(item.route); as n) { <span class="nav-badge tabular-nums">{{ n }}</span> }
+                </a>
+              }
+            </div>
           }
         </div>
-      </div>
+      }
     }
-  </aside>
-}
+  </nav>
+
+  <div class="sidebar-footer">
+    <a [routerLink]="homeRoute" routerLinkActive="active" class="nav-item" [title]="collapsed() ? 'All modules' : ''" (click)="onLinkClick()">
+      <span class="nav-icon"><app-icon name="grid" [size]="18" /></span>
+      @if (!collapsed()) { <span class="nav-label">All Modules</span> }
+    </a>
+  </div>
+</aside>

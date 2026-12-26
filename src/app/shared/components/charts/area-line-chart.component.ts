@@ -117,13 +117,13 @@ export interface SeriesPoint {
           <div class="tip-row">
             <span class="dot primary"></span>
             <span>{{ primaryLabel() }}:</span>
-            <strong class="tabular-nums">{{ prefix() }}{{ tip.primary.toLocaleString() }}</strong>
+            <strong class="tabular-nums">{{ prefix() }}{{ tip.primary.toLocaleString('en-IN') }}</strong>
           </div>
           @if (tip.secondary !== undefined) {
             <div class="tip-row">
               <span class="dot secondary"></span>
               <span>{{ secondaryLabel() }}:</span>
-              <strong class="tabular-nums">{{ prefix() }}{{ tip.secondary.toLocaleString() }}</strong>
+              <strong class="tabular-nums">{{ prefix() }}{{ tip.secondary.toLocaleString('en-IN') }}</strong>
             </div>
           }
         </div>
@@ -263,6 +263,12 @@ export class AreaLineChartComponent {
   });
 
   protected formatShort(val: number): string {
+    if (val >= 100000) {
+      return `${this.prefix()}${(val / 100000).toFixed(val % 100000 === 0 ? 0 : 1)}L`;
+    }
+    if (val >= 100000) {
+      return `${this.prefix()}${(val / 100000).toFixed(val % 100000 === 0 ? 0 : 1)}L`;
+    }
     if (val >= 1000) {
       return `${this.prefix()}${(val / 1000).toFixed(val % 1000 === 0 ? 0 : 1)}k`;
     }

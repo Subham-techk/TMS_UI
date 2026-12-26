@@ -22,8 +22,8 @@
     </div>
 
     <div class="panel-body">
-      <h1>Every load, vehicle and invoice <span class="gold-text">on one screen.</span></h1>
-      <p>Run dispatch, fleet, customers and billing from a single workspace built for transport teams.</p>
+      <h1>Booking, bilty, trip and billing <span class="gold-text">on one screen.</span></h1>
+      <p>One system for Indian transport companies: from the customer's order to the payment in your bank.</p>
 
       <ul class="highlight-list">
         @for (h of highlights; track h.title) {
@@ -38,7 +38,7 @@
       </ul>
     </div>
 
-    <div class="panel-foot">Dispatch · Fleet · Customers · Finance · Reports</div>
+    <div class="panel-foot">Masters · Booking · LR · Dispatch · POD · Invoice · Payment</div>
   </section>
 
   <!-- Sign-in form -->
@@ -106,36 +106,11 @@
           </div>
         }
 
-        <button type="submit" class="btn btn-primary login-submit">
-          <span>Sign in</span>
+        <button type="submit" class="btn btn-primary login-submit" [disabled]="busy()">
+          <span>{{ busy() ? 'Signing in…' : 'Sign in' }}</span>
           <app-icon name="arrow-right" [size]="17" />
         </button>
       </form>
-
-      <div class="divider"><span>Demo accounts</span></div>
-
-      <div class="demo-grid">
-        @for (acc of demoAccounts; track acc.id) {
-          <button
-            type="button"
-            class="demo-chip"
-            [class.selected]="selectedRole() === acc.role"
-            [title]="acc.description"
-            (click)="selectDemoRole(acc)"
-            (dblclick)="quickSignIn(acc)"
-          >
-            <span class="demo-avatar">{{ acc.avatarInitials }}</span>
-            <span class="demo-meta">
-              <span class="demo-role">{{ acc.role }}</span>
-              <span class="demo-name">{{ acc.fullName }}</span>
-            </span>
-            @if (selectedRole() === acc.role) {
-              <app-icon name="check" [size]="15" class="demo-check" />
-            }
-          </button>
-        }
-      </div>
-      <p class="demo-hint">Pick a role to fill the form, then sign in. Demo password: <code>password123</code></p>
 
       <p class="register-line">
         New to Meridian TMS?

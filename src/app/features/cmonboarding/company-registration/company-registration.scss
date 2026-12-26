@@ -133,3 +133,22 @@
     align-items: stretch;
   }
 }
+
+.registration-container { max-width: 860px; }
+.flow-strip { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 22px; padding: 0; font-size: 11.5px; color: var(--text-muted); }
+.flow-strip li { padding: 3px 10px; border-radius: 999px; background: var(--bg-subtle); border: 1px solid var(--border-subtle); }
+.flow-strip li.current { background: var(--primary-50); border-color: var(--primary-200); color: var(--primary-700); font-weight: 600; }
+.flow-strip li:not(:last-child)::after { content: '→'; margin-left: 10px; color: var(--text-subtle); }
+.stepper { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 26px; padding: 0; }
+.stepper button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-surface); text-align: left; cursor: pointer; }
+.stepper button:disabled { cursor: default; }
+.stepper li.active button { border-color: var(--primary-400); background: var(--primary-50); }
+.step-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-muted); font-weight: 700; font-size: 13px; flex-shrink: 0; }
+.stepper li.active .step-num { background: var(--primary-600); color: #fff; }
+.stepper li.done .step-num { background: var(--success-bg); color: var(--success-text); }
+.step-copy { display: flex; flex-direction: column; line-height: 1.25; }
+.step-copy strong { font-size: 13.5px; color: var(--text-primary); }
+.step-copy small { font-size: 11.5px; color: var(--text-muted); }
+.auth-error { margin-top: 16px; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); font-size: 13px; }
+.terms { margin-top: 6px; }
+@media (max-width: 650px) { .step-copy small { display: none; } }

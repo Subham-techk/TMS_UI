@@ -1,0 +1,132 @@
+<div class="page-stack">
+  <app-page-header eyebrow="Billing & Accounts" title="Freight Invoices" subtitle="Bill the customer for delivered LRs. GST is worked out from the customer's GST setting and state.">
+    <button type="button" class="btn btn-secondary" (click)="export()"><app-icon name="download" [size]="16" /> Export</button>
+    <button type="button" class="btn btn-primary" (click)="openCreate()"><app-icon name="plus" [size]="16" /> New Invoice</button>
+  </app-page-header>
+
+  <section class="kpi-grid">
+    <app-stat-card label="Ready to Bill" [value]="short(unbilledValue())" icon="file-text" accent="amber" [subtitle]="store.unbilledLrs().length + ' LR not yet invoiced'" />
+    <app-stat-card label="Billed This Month" [value]="short(billedThisMonth())" icon="trending-up" accent="blue" />
+    <app-stat-card label="Outstanding" [value]="short(store.outstanding())" icon="wallet" accent="green" />
+    <app-stat-card label="Overdue" [value]="short(store.overdue())" icon="alert-triangle" accent="red" [subtitle]="count('Overdue') + ' invoice(s) past due date'" />
+  </section>
+
+  <div class="erp-card">
+    <div class="toolbar-card"><div class="filter-toolbar">
+      <div class="segmented-tabs">
+        @for (s of ['All'].concat(statuses); track s) { <button type="button" class="segmented-tab" [class.active]="status() === s" (click)="status.set(s)"><span>{{ s }}</span><span class="tab-count tabular-nums">{{ count(s) }}</span></button> }
+      </div>
+      <div class="search-input-wrap"><app-icon name="search" [size]="15" /><input type="search" class="form-control" placeholder="Search invoice or customer..." aria-label="Search invoices" [value]="query()" (input)="query.set($any($event.target).value)" /></div>
+    </div></div>
+    <app-data-table [rows]="rows()" [columns]="columns" [pageSize]="10" emptyTitle="No invoice found" emptySubtitle="Create an invoice once the POD of an LR is received.">
+      <ng-template appCell="invoiceNo" let-row><span class="mono-code">{{ row.invoiceNo }}</span></ng-template>
+      <ng-template appCell="date" let-row><div class="cell-stack tabular-nums"><span>{{ date(row.date) }}</span><span class="cell-sub">Due {{ date(row.dueDate) }}</span></div></ng-template>
+      <ng-template appCell="customer" let-row><div class="cell-stack"><span class="cell-title">{{ store.customerName(row.customerId) }}</span><span class="cell-sub">{{ row.gstMechanism }}</span></div></ng-template>
+      <ng-template appCell="lrs" let-row><span class="tabular-nums">{{ row.lines.length }}</span></ng-template>
+      <ng-template appCell="total" let-row><span class="cell-title tabular-nums">{{ money(row.total) }}</span></ng-template>
+      <ng-template appCell="balance" let-row><span class="tabular-nums" [class.text-danger]="row.state.status === 'Overdue'">{{ money(row.state.balance) }}</span></ng-template>
+      <ng-template appCell="status" let-row><app-status-badge [label]="row.state.status" /></ng-template>
+      <ng-template appCell="actions" let-row>
+        <div class="row-actions">
+          <button type="button" class="btn btn-ghost btn-icon" (click)="printing.set(row)" title="View / Print" aria-label="View or print invoice"><app-icon name="printer" [size]="15" /></button>
+          @if (!row.cancelled && row.state.received === 0) { <button type="button" class="btn btn-ghost btn-icon" (click)="cancelTarget.set(row)" title="Cancel invoice" aria-label="Cancel invoice"><app-icon name="x" [size]="15" /></button> }
+        </div>
+      </ng-template>
+    </app-data-table>
+  </div>
+</div>
+
+<app-modal-drawer [open]="createOpen()" title="New Freight Invoice" subtitle="Only LRs with POD received (or delivered, where POD is not required) are listed." maxWidth="860px" (closed)="createOpen.set(false)">
+  <div class="form-grid">
+    <div class="form-field"><label class="form-label">Customer <span class="form-required">*</span></label><app-select [options]="customerOptions()" [value]="customerId()" (valueChange)="chooseCustomer($event)" placeholder="Customers with LRs ready to bill" /></div>
+    <div class="form-field"><label class="form-label">Invoice Date <span class="form-required">*</span></label><input type="date" class="form-control" [value]="invDate()" (input)="invDate.set($any($event.target).value)" /></div>
+  </div>
+  @if (!customerOptions().length) {
+    <div class="info-note" style="margin-top:16px"><app-icon name="alert-triangle" [size]="15" /> No LR is ready to bill. Enter the POD of delivered LRs first.</div>
+  }
+  @if (customer(); as c) {
+    <section class="form-section">
+      <h3 class="form-section-title">LRs to bill ({{ picked().length }} of {{ billable().length }})</h3>
+      <table class="mini-table">
+        <thead><tr><th><input type="checkbox" [checked]="picked().length === billable().length" (change)="toggleAll($any($event.target).checked)" aria-label="Select all LRs" /></th><th>LR No.</th><th>Date</th><th>Lane</th><th>Vehicle</th><th>POD</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          @for (l of billable(); track l.id) {
+            <tr><td><input type="checkbox" [checked]="picked().includes(l.id)" (change)="toggle(l.id)" [attr.aria-label]="'Bill ' + l.lrNo" /></td><td><span class="mono-code">{{ l.lrNo }}</span></td><td>{{ date(l.date) }}</td><td>{{ l.from }} → {{ l.to }}</td><td>{{ store.trip(l.tripId)?.vehicleNo ?? '—' }}</td>
+              <td>@if (l.pod) { <app-status-badge [label]="l.pod.condition" /> } @else { — }</td><td class="num">{{ money(lrTotal(l)) }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </section>
+    <section class="form-section" style="display:flex;gap:20px;flex-wrap:wrap">
+      <div style="flex:1;min-width:240px">
+        <div class="info-note"><app-icon name="shield" [size]="15" />
+          <span>
+            @if (c.gstMechanism.startsWith('RCM')) { <b>Reverse charge:</b> {{ c.name }} pays GST of {{ money(tax().tax) }} directly to the government. It is shown on the invoice but not added to the amount. }
+            @else if (c.gstMechanism === 'Exempt') { <b>Exempt:</b> no GST on this invoice. }
+            @else { <b>Forward charge:</b> GST at {{ tax().pct }}% is added. {{ tax().interState ? 'IGST, because the customer is in ' + c.state + '.' : 'CGST + SGST, because the customer is in the same state.' }} }
+          </span>
+        </div>
+        <div class="form-field" style="margin-top:12px"><label class="form-label">Remarks</label><textarea class="form-control" rows="2" [value]="remarks()" (input)="remarks.set($any($event.target).value)"></textarea></div>
+      </div>
+      <div class="totals-box">
+        <div><span>Taxable freight</span><span class="tabular-nums">{{ money(taxable()) }}</span></div>
+        @if (tax().interState) { <div><span>IGST {{ tax().pct }}%</span><span class="tabular-nums">{{ money(tax().igst) }}</span></div> }
+        @else { <div><span>CGST {{ tax().pct / 2 }}%</span><span class="tabular-nums">{{ money(tax().cgst) }}</span></div><div><span>SGST {{ tax().pct / 2 }}%</span><span class="tabular-nums">{{ money(tax().sgst) }}</span></div> }
+        <div class="grand"><span>Invoice value</span><span class="tabular-nums">{{ money(tax().total) }}</span></div>
+        <div class="muted"><span>Due in</span><span>{{ c.creditDays }} days</span></div>
+      </div>
+    </section>
+  }
+  <div modal-footer>
+    @if (error()) { <span class="footer-error" role="alert"><app-icon name="alert-triangle" [size]="14" /> {{ error() }}</span> }
+    <button type="button" class="btn btn-secondary" (click)="createOpen.set(false)">Cancel</button>
+    <button type="button" class="btn btn-primary" (click)="save()">Create Invoice</button>
+  </div>
+</app-modal-drawer>
+
+<app-modal-drawer [open]="!!printing()" [title]="'Invoice ' + (printing()?.invoiceNo ?? '')" mode="modal" maxWidth="900px" (closed)="printing.set(null)">
+  @if (printing(); as i) {
+    <div class="print-area doc">
+      <div class="doc-head">
+        <div>
+          <div class="doc-company">{{ store.company().legalName }}</div>
+          <div>{{ store.company().address }}, {{ store.company().city }}, {{ store.company().state }} - {{ store.company().pincode }}</div>
+          <div>GSTIN {{ store.company().gstin }} · PAN {{ store.company().pan }} · {{ store.company().email }}</div>
+        </div>
+        <div class="doc-title"><span>{{ i.cancelled ? 'CANCELLED INVOICE' : 'TAX INVOICE' }}</span><strong>{{ i.invoiceNo }}</strong><span>{{ date(i.date) }} · Due {{ date(i.dueDate) }}</span></div>
+      </div>
+      <div class="doc-grid two">
+        @if (store.customer(i.customerId); as c) {
+          <div><h4>Bill To</h4><strong>{{ c.name }}</strong><p>{{ c.address }}, {{ c.city }}, {{ c.state }} - {{ c.pincode }}</p><p>GSTIN {{ c.gstin || 'Unregistered' }} · PAN {{ c.pan || '—' }}</p></div>
+        }
+        <div><h4>Service</h4><p>Transport of goods by road (GTA)</p><p>SAC 996511</p><p>GST: {{ i.gstMechanism }}</p></div>
+      </div>
+      <table class="doc-table">
+        <thead><tr><th>#</th><th>LR No.</th><th>LR Date</th><th>From</th><th>To</th><th>Vehicle</th><th class="num">Amount</th></tr></thead>
+        <tbody>@for (l of i.lines; track l.lrId) { <tr><td>{{ $index + 1 }}</td><td>{{ l.lrNo }}</td><td>{{ date(l.date) }}</td><td>{{ l.from }}</td><td>{{ l.to }}</td><td>{{ l.vehicleNo }}</td><td class="num">{{ money(l.amount) }}</td></tr> }</tbody>
+      </table>
+      <div class="doc-grid two">
+        <div>
+          <h4>Bank Details</h4>
+          <p>{{ store.company().accountName }}</p><p>{{ store.company().bankName }}, {{ store.company().bankBranch }}</p><p>A/c {{ store.company().accountNo }} · IFSC {{ store.company().ifsc }}</p>
+          @if (rcm(i)) { <p style="margin-top:8px"><b>GST of {{ money(taxOf(i)) }} is payable by the recipient under reverse charge.</b></p> }
+        </div>
+        <div class="totals-box">
+          <div><span>Taxable value</span><span>{{ money(i.taxable) }}</span></div>
+          @if (i.igst) { <div><span>IGST {{ i.gstPct }}%{{ rcm(i) ? ' (RCM)' : '' }}</span><span>{{ money(i.igst) }}</span></div> }
+          @if (i.cgst) { <div><span>CGST {{ i.gstPct / 2 }}%{{ rcm(i) ? ' (RCM)' : '' }}</span><span>{{ money(i.cgst) }}</span></div><div><span>SGST {{ i.gstPct / 2 }}%{{ rcm(i) ? ' (RCM)' : '' }}</span><span>{{ money(i.sgst) }}</span></div> }
+          <div class="grand"><span>Amount payable</span><span>{{ money(i.total) }}</span></div>
+        </div>
+      </div>
+      <p class="doc-words">{{ words(i.total) }}</p>
+      <p class="doc-terms">{{ store.company().invoiceTerms }}</p>
+      <div class="doc-sign"><span>Receiver's Signature</span><span>For {{ store.company().name }}</span></div>
+    </div>
+  }
+  <div modal-footer>
+    <button type="button" class="btn btn-secondary" (click)="printing.set(null)">Close</button>
+    <button type="button" class="btn btn-primary" (click)="print()"><app-icon name="printer" [size]="16" /> Print</button>
+  </div>
+</app-modal-drawer>
+
+<app-confirm-dialog [open]="!!cancelTarget()" title="Cancel invoice" confirmLabel="Cancel Invoice" [message]="'Invoice ' + (cancelTarget()?.invoiceNo ?? '') + ' will be marked cancelled and its LRs released for billing again.'" (cancelled)="cancelTarget.set(null)" (confirmed)="confirmCancel()" />

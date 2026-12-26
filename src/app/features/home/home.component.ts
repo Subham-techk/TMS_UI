@@ -1,113 +1,55 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AuthService } from '../../core/services/auth.service';
 import { ModuleNavService } from '../../core/services/module-nav.service';
-import { AppModule } from '../../core/services/navigation.config';
-import { TmsStoreService } from '../../core/services/tms-store.service';
-import { formatCurrency } from '../../core/utils/formatters';
-import { AppIconComponent, IconName } from '../../shared/components/app-icon/app-icon.component';
+import { AppIconComponent } from '../../shared/components/app-icon/app-icon.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 
-interface HomeKpi {
-  label: string;
-  value: string;
-  icon: IconName;
-}
-
+/** Launcher that lists every module and menu the signed-in role can open. */
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [RouterLink, AppIconComponent],
-  templateUrl: './home.component.html',
-  styleUrl: './home.component.scss',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  imports: [RouterLink, AppIconComponent, PageHeaderComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="page-stack">
+      <app-page-header eyebrow="All Modules" title="Where do you want to go?" subtitle="Every screen you have access to, in the order work flows through the company.">
+        <div class="search-input-wrap" style="min-width:280px"><app-icon name="search" [size]="15" /><input type="search" class="form-control" placeholder="Search modules and menus..." aria-label="Search modules and menus" [value]="query()" (input)="query.set($any($event.target).value)" /></div>
+      </app-page-header>
+      <div class="module-grid">
+        @for (m of modules(); track m.id) {
+          <article class="erp-card module-card" [style.--accent]="m.accent" [style.--accent-soft]="m.accentSoft">
+            <header><span class="module-icon"><app-icon [name]="m.icon" [size]="20" /></span><div><h2>{{ m.label }}</h2><p>{{ m.description }}</p></div></header>
+            <div class="module-links">
+              @for (i of m.items; track i.route) {
+                <a [routerLink]="i.route" class="module-link"><app-icon [name]="i.icon" [size]="15" /><span><strong>{{ i.label }}</strong><small>{{ i.hint }}</small></span><app-icon name="chevron-right" [size]="14" /></a>
+              }
+            </div>
+          </article>
+        } @empty { <p class="muted">No module matches "{{ query() }}".</p> }
+      </div>
+    </div>
+  `,
+  styles: [`
+    .module-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 18px; align-items: start; }
+    .module-card { padding: 18px; }
+    .module-card header { display: flex; gap: 12px; margin-bottom: 12px; }
+    .module-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: #fff; flex-shrink: 0; }
+    h2 { font-size: 16px; font-weight: 700; }
+    p { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+    .module-links { display: flex; flex-direction: column; gap: 2px; }
+    .module-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-md); color: var(--text-secondary); }
+    .module-link:hover { background: var(--accent-soft); color: var(--text-primary); }
+    .module-link span { flex: 1; display: flex; flex-direction: column; }
+    .module-link strong { font-size: 13.5px; font-weight: 600; color: var(--text-primary); }
+    .module-link small { font-size: 11.5px; color: var(--text-muted); }
+  `]
 })
 export class HomeComponent {
-  protected readonly auth = inject(AuthService);
-  protected readonly store = inject(TmsStoreService);
   private readonly nav = inject(ModuleNavService);
-
-  protected readonly query = signal<string>('');
-
-  protected readonly greeting = this.buildGreeting();
-  protected readonly todayLabel = new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  }).format(new Date());
-
-  protected readonly firstName = computed(
-    () => (this.auth.currentUser()?.fullName ?? 'there').split(' ')[0]
-  );
-
-  protected readonly modules = computed<AppModule[]>(() => {
+  protected readonly query = signal('');
+  protected readonly modules = computed(() => {
     const q = this.query().trim().toLowerCase();
-    const all = this.nav.visibleModules();
-    if (!q) return all;
-    return all.filter(
-      (m) =>
-        m.label.toLowerCase().includes(q) ||
-        m.description.toLowerCase().includes(q) ||
-        m.items.some((i) => i.label.toLowerCase().includes(q))
-    );
+    if (!q) return this.nav.visibleModules();
+    return this.nav.visibleModules().map((m) => ({ ...m, items: m.label.toLowerCase().includes(q) ? m.items : m.items.filter((i) => `${i.label} ${i.hint}`.toLowerCase().includes(q)) })).filter((m) => m.items.length);
   });
-
-  protected readonly kpis = computed<HomeKpi[]>(() => {
-    const list: HomeKpi[] = [];
-    if (this.auth.canAccessRoute('/trips')) {
-      list.push({ label: 'Active trips', value: String(this.store.activeTripsCount()), icon: 'route' });
-    }
-    if (this.auth.canAccessRoute('/vehicles')) {
-      list.push({
-        label: 'Vehicles available',
-        value: `${this.store.availableVehiclesCount()} / ${this.store.vehicles().length}`,
-        icon: 'truck'
-      });
-    }
-    if (this.auth.canAccessRoute('/finance/invoices')) {
-      list.push({
-        label: 'Outstanding receivables',
-        value: formatCurrency(this.store.outstandingReceivables(), this.store.settings().currency),
-        icon: 'wallet'
-      });
-    }
-    if (this.auth.canAccessRoute('/fuel-maintenance')) {
-      list.push({
-        label: 'Open workshop jobs',
-        value: String(this.store.openMaintenanceCount()),
-        icon: 'wrench'
-      });
-    }
-    return list;
-  });
-
-  /** One live line per module card, so the home page is a status board too. */
-  protected statFor(id: AppModule['id']): string {
-    switch (id) {
-      case 'operations':
-        return `${this.store.activeTripsCount()} active · ${this.store.pendingTripsCount()} pending`;
-      case 'fleet':
-        return `${this.store.availableVehiclesCount()} of ${this.store.vehicles().length} vehicles available`;
-      case 'parties':
-        return `${this.store.customers().length} customers · ${this.store.vendors().length} vendors`;
-      case 'finance':
-        return `${this.store.overdueInvoicesCount()} overdue invoices`;
-      case 'analytics':
-        return `${this.store.fleetUtilizationPct()}% fleet utilisation`;
-      case 'admin':
-        return this.store.settings().companyName;
-    }
-  }
-
-  protected matchesQuery(label: string): boolean {
-    const q = this.query().trim().toLowerCase();
-    return !!q && label.toLowerCase().includes(q);
-  }
-
-  private buildGreeting(): string {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 17) return 'Good afternoon';
-    return 'Good evening';
-  }
 }

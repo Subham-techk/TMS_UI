@@ -31,7 +31,32 @@ const TONE_BY_STATUS: Record<string, BadgeTone> = {
   'out of service': 'danger',
   overdue: 'danger',
   cancelled: 'danger',
-  expense: 'danger'
+  expense: 'danger',
+  confirmed: 'info',
+  'lr created': 'info',
+  dispatched: 'info',
+  booked: 'neutral',
+  loaded: 'warning',
+  'pod received': 'success',
+  billed: 'success',
+  planned: 'warning',
+  reached: 'info',
+  settled: 'success',
+  unpaid: 'warning',
+  accepted: 'success',
+  rejected: 'danger',
+  converted: 'success',
+  'in use': 'info',
+  'in stock': 'success',
+  retreading: 'warning',
+  scrapped: 'neutral',
+  ok: 'success',
+  shortage: 'danger',
+  damage: 'danger',
+  in: 'success',
+  out: 'danger',
+  own: 'info',
+  market: 'warning'
 };
 
 @Component({

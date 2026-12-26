@@ -1,593 +1,149 @@
 <div class="page-stack">
-  <app-page-header
-    [eyebrow]="roleMetadata().eyebrow"
-    [title]="roleMetadata().title"
-    [subtitle]="roleMetadata().subtitle"
-  >
-    <span class="role-pill-badge">
-      <app-icon name="shield" [size]="14" />
-      <span>{{ currentRole() }} View</span>
-    </span>
-    @if (currentRole() === 'Admin' || currentRole() === 'Dispatcher') {
-      <button type="button" class="btn btn-secondary" (click)="exportSnapshot()">
-        <app-icon name="download" [size]="16" />
-        Export CSV
-      </button>
-      <a routerLink="/trips" class="btn btn-primary">
-        <app-icon name="plus" [size]="16" />
-        New Trip Booking
-      </a>
-    } @else if (currentRole() === 'Accountant') {
-      <a routerLink="/reports" class="btn btn-secondary">
-        <app-icon name="bar-chart" [size]="16" />
-        View Reports
-      </a>
-      <a routerLink="/finance/invoices" class="btn btn-primary">
-        <app-icon name="plus" [size]="16" />
-        Create Invoice
-      </a>
-    } @else {
-      <a routerLink="/fuel-maintenance" class="btn btn-secondary">
-        <app-icon name="fuel" [size]="16" />
-        Log Fuel Refill
-      </a>
-      <a routerLink="/trips" class="btn btn-primary">
-        <app-icon name="route" [size]="16" />
-        View All My Trips
-      </a>
-    }
-  </app-page-header>
-
-  <!-- Smart Personalized Operational Welcome Strip -->
-  <section class="erp-card smart-pulse-banner">
-    <div class="pulse-greeting">
-      <div class="greeting-avatar">{{ currentUser()?.avatarInitials ?? 'AR' }}</div>
-      <div>
-        <div class="greeting-title">
-          Welcome back, {{ currentUser()?.fullName ?? 'Alex Rivera' }}
-        </div>
-        <div class="greeting-sub">
-          {{ currentUser()?.title ?? 'Fleet Operations Director' }} · {{ store.settings().companyName }}
-        </div>
-      </div>
+  <section class="dash-hero">
+    <div>
+      <span class="dash-eyebrow">{{ todayLabel }} · {{ store.company().name }}</span>
+      <h1>{{ greeting }}, {{ firstName() }}</h1>
+      <p>{{ isDriver() ? 'Your trips and updates for today.' : 'Here is what needs attention across booking, dispatch and billing.' }}</p>
     </div>
-
-    <div class="insight-chips">
-      @for (item of smartInsights(); track item.label) {
-        <a [routerLink]="item.route" class="insight-chip" [class]="'chip-' + item.tone">
-          <span class="chip-indicator"></span>
-          <span>{{ item.label }}</span>
-          <app-icon name="arrow-up-right" [size]="13" />
-        </a>
-      }
+    <div class="dash-actions">
+      @if (auth.canAccessRoute('/sales/bookings')) { <a class="btn btn-hero" routerLink="/sales/bookings"><app-icon name="plus" [size]="15" /> Booking</a> }
+      @if (auth.canAccessRoute('/sales/lr') && ops()) { <a class="btn btn-hero" routerLink="/sales/lr"><app-icon name="file-text" [size]="15" /> LR</a> }
+      @if (auth.canAccessRoute('/dispatch/trips') && ops()) { <a class="btn btn-hero" routerLink="/dispatch/trips"><app-icon name="truck" [size]="15" /> Trip</a> }
+      @if (auth.canAccessRoute('/accounts/invoices')) { <a class="btn btn-hero" routerLink="/accounts/invoices"><app-icon name="wallet" [size]="15" /> Invoice</a> }
     </div>
   </section>
 
-  <!-- ROLE-WISE DASHBOARD SWITCH -->
-  @switch (currentRole()) {
-    <!-- 1. ADMIN EXECUTIVE DASHBOARD -->
-    @case ('Admin') {
-      <section class="kpi-grid">
-        <app-stat-card
-          label="Active Dispatches"
-          [value]="store.activeTripsCount()"
-          icon="route"
-          accent="blue"
-          delta="+12%"
-          [deltaPositive]="true"
-          [subtitle]="store.pendingTripsCount() + ' awaiting vehicle'"
-        />
-        <app-stat-card
-          label="Fleet Utilization"
-          [value]="store.fleetUtilizationPct() + '%'"
-          icon="truck"
-          accent="green"
-          delta="+4.2%"
-          [deltaPositive]="true"
-          [subtitle]="store.availableVehiclesCount() + ' units ready'"
-        />
-        <app-stat-card
-          label="Recorded Income"
-          [value]="money(store.totalIncome())"
-          icon="dollar-sign"
-          accent="blue"
-          delta="+8.6%"
-          [deltaPositive]="true"
-          [subtitle]="'Net ' + money(store.netOperatingProfit())"
-        />
-        <app-stat-card
-          label="Receivables Due"
-          [value]="money(store.outstandingReceivables())"
-          icon="file-text"
-          [accent]="store.overdueInvoicesCount() > 0 ? 'amber' : 'slate'"
-          [subtitle]="store.overdueInvoicesCount() + ' overdue invoice(s)'"
-        />
-      </section>
+  @if (showSetup()) {
+    <section class="erp-card setup-card">
+      <div class="erp-card-header">
+        <div><div class="erp-card-title">Finish setting up {{ store.company().name }}</div><div class="erp-card-subtitle">{{ setupDone() }} of {{ setup().length }} steps done. Masters come first, then you can take bookings.</div></div>
+      </div>
+      <div class="setup-list">
+        @for (s of setup(); track s.label; let i = $index) {
+          <a [routerLink]="s.route" class="setup-item" [class.done]="s.done">
+            <span class="setup-num">@if (s.done) { <app-icon name="check" [size]="14" /> } @else { {{ i + 1 }} }</span>
+            <span>{{ s.label }}</span>
+            <app-icon name="chevron-right" [size]="15" />
+          </a>
+        }
+      </div>
+    </section>
+  }
 
-      <section class="grid-main-aside">
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Revenue vs. Operating Expenses</h2>
-              <p class="erp-card-subtitle">Monthly billed freight revenue compared against fleet &amp; fuel costs</p>
-            </div>
-            <div class="segmented-tabs">
-              <button type="button" class="segmented-tab" [class.active]="chartRange() === '6M'" (click)="chartRange.set('6M')">6 Months</button>
-              <button type="button" class="segmented-tab" [class.active]="chartRange() === '12M'" (click)="chartRange.set('12M')">12 Months</button>
-            </div>
-          </div>
-          <div class="erp-card-body">
-            <div class="chart-legend-row">
-              <span class="legend-chip"><span class="chip-dot primary"></span> Freight Revenue</span>
-              <span class="legend-chip"><span class="chip-dot secondary"></span> Operating Expense</span>
-            </div>
-            <app-area-line-chart
-              [data]="revenueTrend()"
-              primaryLabel="Revenue"
-              secondaryLabel="Expenses"
-              [prefix]="currency() === 'EUR' ? '€' : currency() === 'GBP' ? '£' : '$'"
-            />
-          </div>
-        </div>
+  @if (!isDriver()) {
+    <section class="kpi-grid">
+      @if (ops()) {
+        <app-stat-card label="Bookings Today" [value]="bookingsToday()" icon="clipboard-list" accent="blue" [subtitle]="pipeline()[0]?.count + ' waiting for LR'" />
+        <app-stat-card label="Vehicles on Road" [value]="onRoad() + ' trips'" icon="navigation" accent="green" [subtitle]="ownVehicles().length + ' own vehicles in fleet'" />
+        <app-stat-card label="POD Pending" [value]="store.podPending().length" icon="clock" accent="amber" subtitle="Delivered, signed copy not in" />
+      }
+      @if (finance()) {
+        <app-stat-card label="Ready to Bill" [value]="short(unbilledValue())" icon="file-text" accent="amber" [subtitle]="store.unbilledLrs().length + ' LR not invoiced'" />
+        <app-stat-card label="Outstanding" [value]="short(store.outstanding())" icon="wallet" accent="blue" [subtitle]="store.openInvoices().length + ' open invoice(s)'" />
+        <app-stat-card label="Overdue" [value]="short(store.overdue())" icon="alert-triangle" accent="red" subtitle="Past the credit period" />
+        <app-stat-card label="Freight This Month" [value]="short(monthNow().revenue)" icon="trending-up" accent="green" [subtitle]="change(monthNow().revenue, monthPrev()?.revenue)" />
+        <app-stat-card label="Collected This Month" [value]="short(collectedThisMonth())" icon="wallet" accent="slate" />
+      } @else {
+        <app-stat-card label="Document Alerts" [value]="alerts().length" icon="shield" accent="red" subtitle="Expired or expiring soon" />
+      }
+    </section>
 
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Fleet Allocation</h2>
-              <p class="erp-card-subtitle">{{ store.vehicles().length }} total registered units</p>
-            </div>
-            <a routerLink="/fleet" class="btn btn-ghost btn-sm">
-              Manage
-              <app-icon name="arrow-up-right" [size]="14" />
-            </a>
-          </div>
-          <div class="erp-card-body">
-            <app-donut-chart [slices]="fleetDonutSlices()" centerLabel="Total Units" />
-          </div>
+    <section class="erp-card">
+      <div class="erp-card-header"><div><div class="erp-card-title">Work in progress</div><div class="erp-card-subtitle">From booking to payment. The number is what is waiting at that step.</div></div></div>
+      <div class="pipeline">
+        @for (p of pipeline(); track p.label; let last = $last) {
+          <a class="pipe-step" [routerLink]="p.route" [class.zero]="!p.count">
+            <span class="pipe-icon"><app-icon [name]="p.icon" [size]="17" /></span>
+            <span class="pipe-count tabular-nums">{{ p.count }}</span>
+            <span class="pipe-label">{{ p.label }}</span>
+            <span class="pipe-hint">{{ p.hint }}</span>
+          </a>
+          @if (!last) { <app-icon name="chevron-right" [size]="16" class="pipe-arrow" /> }
+        }
+      </div>
+    </section>
+  }
+
+  @if (finance()) {
+    <div class="grid-main-aside">
+      <section class="erp-card">
+        <div class="erp-card-header"><div><div class="erp-card-title">Freight and cost, last 6 months</div><div class="erp-card-subtitle">Freight booked on LRs against lorry hire, diesel, trip, workshop and office costs.</div></div></div>
+        <div class="erp-card-body">
+          @if (hasTrend()) { <app-area-line-chart [data]="trend()" primaryLabel="Freight" secondaryLabel="Cost" prefix="₹" /> } @else { <p class="muted empty-note">Figures appear here once LRs and expenses are entered.</p> }
         </div>
       </section>
-
-      <section class="grid-main-aside">
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Active &amp; Recent Dispatches</h2>
-              <p class="erp-card-subtitle">Live trip progress and assigned equipment</p>
-            </div>
-            <a routerLink="/trips" class="btn btn-secondary btn-sm">View All Trips</a>
-          </div>
-          <div class="dispatch-table-wrap">
-            <table class="mini-table">
-              <thead>
-                <tr>
-                  <th>Booking</th>
-                  <th>Lane</th>
-                  <th>Assigned Unit</th>
-                  <th>Progress</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (trip of recentTrips(); track trip.id) {
-                  <tr>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="mono-code">{{ trip.bookingRef }}</span>
-                        <span class="cell-sub">{{ trip.customerName }}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="cell-title">{{ trip.origin }} → {{ trip.destination }}</span>
-                        <span class="cell-sub tabular-nums">{{ trip.distanceKm }} km · {{ money(trip.freightRate) }}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="cell-title">{{ trip.vehicleUnit ?? 'Unassigned' }}</span>
-                        <span class="cell-sub">{{ trip.driverName ?? 'Pending driver' }}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="progress-wrap">
-                        <div class="progress-track">
-                          <div class="progress-fill" [class.done]="trip.status === 'Delivered'" [style.width.%]="trip.progressPct"></div>
-                        </div>
-                        <span class="cell-sub tabular-nums">{{ trip.progressPct }}%</span>
-                      </div>
-                    </td>
-                    <td><app-status-badge [label]="trip.status" /></td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="aside-stack">
-          <div class="erp-card">
-            <div class="erp-card-header">
-              <div>
-                <h2 class="erp-card-title">Weekly Dispatch Volume</h2>
-                <p class="erp-card-subtitle">Completed loads vs. daily target</p>
-              </div>
-            </div>
-            <div class="erp-card-body">
-              <app-bar-chart [data]="weeklyTripsData" primaryLabel="Completed Trips" secondaryLabel="Target" />
-            </div>
-          </div>
-
-          <div class="erp-card">
-            <div class="erp-card-header">
-              <div>
-                <h2 class="erp-card-title">Compliance &amp; Billing Alerts</h2>
-                <p class="erp-card-subtitle">Action items within {{ store.settings().complianceAlertDays }} days</p>
-              </div>
-            </div>
-            <div class="alerts-list">
-              @if (complianceAlerts().length === 0) {
-                <div class="alerts-empty">All fleet documents and invoices are in good standing.</div>
-              } @else {
-                @for (alert of complianceAlerts(); track alert.id) {
-                  <a [routerLink]="alert.route" class="alert-row">
-                    <span class="alert-icon" [class.urgent]="alert.urgent">
-                      <app-icon [name]="alert.urgent ? 'alert-triangle' : 'clock'" [size]="15" />
-                    </span>
-                    <span class="alert-copy">
-                      <span class="alert-title">{{ alert.title }}</span>
-                      <span class="alert-detail">{{ alert.detail }}</span>
-                    </span>
-                    <app-icon name="chevron-right" [size]="15" class="alert-arrow" />
-                  </a>
-                }
-              }
-            </div>
-          </div>
-        </div>
-      </section>
-    }
-
-    <!-- 2. DISPATCHER ROLE DASHBOARD -->
-    @case ('Dispatcher') {
-      <section class="kpi-grid">
-        <app-stat-card label="Active Dispatches" [value]="store.activeTripsCount()" icon="navigation" accent="blue" subtitle="In transit or assigned" />
-        <app-stat-card label="Awaiting Assignment" [value]="store.pendingTripsCount()" icon="clock" accent="amber" subtitle="Need vehicle & driver" />
-        <app-stat-card label="Ready Fleet Units" [value]="readyVehicles().length" icon="truck" accent="green" subtitle="Available in yard" />
-        <app-stat-card label="Available Drivers" [value]="availableDrivers().length" icon="users" accent="blue" subtitle="Cleared for dispatch" />
-      </section>
-
-      <section class="grid-main-aside">
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Dispatch Queue (Pending &amp; Assigned)</h2>
-              <p class="erp-card-subtitle">Prioritize unassigned loads and start transit</p>
-            </div>
-            <a routerLink="/trips" class="btn btn-soft btn-sm">Open Dispatch Board</a>
-          </div>
-          <div class="dispatch-table-wrap">
-            <table class="mini-table">
-              <thead>
-                <tr>
-                  <th>Booking</th>
-                  <th>Corridor &amp; Cargo</th>
-                  <th>Pickup / Priority</th>
-                  <th>Status</th>
-                  <th>Quick Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (trip of pendingDispatchTrips(); track trip.id) {
-                  <tr>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="mono-code">{{ trip.bookingRef }}</span>
-                        <span class="cell-sub">{{ trip.customerName }}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="cell-title">{{ trip.origin }} → {{ trip.destination }}</span>
-                        <span class="cell-sub">{{ trip.cargoDescription }}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="cell-stack tabular-nums">
-                        <span>{{ trip.pickupDate }}</span>
-                        <span class="cell-sub">{{ trip.priority }}</span>
-                      </div>
-                    </td>
-                    <td><app-status-badge [label]="trip.status" /></td>
-                    <td>
-                      @if (trip.status === 'Assigned') {
-                        <button type="button" class="btn btn-soft btn-sm" (click)="updateDriverTripStatus(trip.id, trip.bookingRef, 'In Transit')">
-                          Dispatch
-                        </button>
-                      } @else {
-                        <a routerLink="/trips" class="btn btn-secondary btn-sm">Assign Unit</a>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="aside-stack">
-          <div class="erp-card">
-            <div class="erp-card-header">
-              <div>
-                <h2 class="erp-card-title">Fleet Readiness</h2>
-                <p class="erp-card-subtitle">Units by operational state</p>
-              </div>
-              <a routerLink="/fleet" class="btn btn-ghost btn-sm">View Fleet</a>
-            </div>
-            <div class="erp-card-body">
-              <app-donut-chart [slices]="fleetDonutSlices()" centerLabel="Fleet" />
-            </div>
-          </div>
-
-          <div class="erp-card">
-            <div class="erp-card-header">
-              <div>
-                <h2 class="erp-card-title">Ready Drivers &amp; Hubs</h2>
-                <p class="erp-card-subtitle">Available operators for immediate haul</p>
-              </div>
-            </div>
-            <div class="alerts-list">
-              @for (drv of availableDrivers(); track drv.id) {
-                <a routerLink="/drivers" class="alert-row">
-                  <span class="alert-icon"><app-icon name="user" [size]="15" /></span>
-                  <span class="alert-copy">
-                    <span class="alert-title">{{ drv.fullName }} ({{ drv.licenseClass }})</span>
-                    <span class="alert-detail">{{ drv.homeHub }} · Safety {{ drv.safetyScore }}/100</span>
-                  </span>
-                  <app-status-badge label="Available" />
-                </a>
-              }
-            </div>
-          </div>
-        </div>
-      </section>
-    }
-
-    <!-- 3. ACCOUNTANT ROLE DASHBOARD -->
-    @case ('Accountant') {
-      <section class="kpi-grid">
-        <app-stat-card label="Recorded Income" [value]="money(store.totalIncome())" icon="trending-up" accent="green" delta="+8.6%" [deltaPositive]="true" />
-        <app-stat-card label="Operating Expenses" [value]="money(store.totalExpenses())" icon="trending-down" accent="amber" />
-        <app-stat-card label="Net Operating Profit" [value]="money(store.netOperatingProfit())" icon="dollar-sign" accent="blue" [subtitle]="operatingMarginPct() + '% margin'" />
-        <app-stat-card label="Outstanding Receivables" [value]="money(store.outstandingReceivables())" icon="file-text" [accent]="store.overdueInvoicesCount() > 0 ? 'red' : 'slate'" [subtitle]="store.overdueInvoicesCount() + ' overdue'" />
-      </section>
-
-      <section class="grid-main-aside">
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Cashflow Trend (Revenue vs. Expense)</h2>
-              <p class="erp-card-subtitle">Monthly operating income compared against fleet costs</p>
-            </div>
-            <div class="segmented-tabs">
-              <button type="button" class="segmented-tab" [class.active]="chartRange() === '6M'" (click)="chartRange.set('6M')">6M</button>
-              <button type="button" class="segmented-tab" [class.active]="chartRange() === '12M'" (click)="chartRange.set('12M')">12M</button>
-            </div>
-          </div>
-          <div class="erp-card-body">
-            <app-area-line-chart
-              [data]="revenueTrend()"
-              primaryLabel="Revenue"
-              secondaryLabel="Expenses"
-              [prefix]="currency() === 'EUR' ? '€' : currency() === 'GBP' ? '£' : '$'"
-            />
-          </div>
-        </div>
-
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Cost Center Breakdown</h2>
-              <p class="erp-card-subtitle">Expenses by operating category</p>
-            </div>
-          </div>
-          <div class="erp-card-body">
-            <app-donut-chart
-              [slices]="expenseDonutSlices()"
-              centerLabel="Expenses"
-              [valuePrefix]="currency() === 'EUR' ? '€' : currency() === 'GBP' ? '£' : '$'"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section class="grid-main-aside">
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Open &amp; Overdue Customer Invoices</h2>
-              <p class="erp-card-subtitle">Accounts receivable requiring collection or settlement</p>
-            </div>
-            <a routerLink="/finance/invoices" class="btn btn-soft btn-sm">Manage Invoices</a>
-          </div>
-          <div class="dispatch-table-wrap">
-            <table class="mini-table">
-              <thead>
-                <tr>
-                  <th>Invoice #</th>
-                  <th>Customer</th>
-                  <th>Due Date</th>
-                  <th>Balance Due</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (inv of openInvoices(); track inv.id) {
-                  <tr>
-                    <td><span class="mono-code">{{ inv.invoiceNumber }}</span></td>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="cell-title">{{ inv.customerName }}</span>
-                        <span class="cell-sub">{{ inv.tripRef ?? 'Consolidated' }}</span>
-                      </div>
-                    </td>
-                    <td class="tabular-nums">{{ inv.dueDate }}</td>
-                    <td class="cell-title tabular-nums">{{ money(inv.totalAmount - inv.paidAmount) }}</td>
-                    <td><app-status-badge [label]="inv.status" /></td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">Recent Ledger Activity</h2>
-              <p class="erp-card-subtitle">Latest posted cashflow transactions</p>
-            </div>
-            <a routerLink="/finance/ledger" class="btn btn-ghost btn-sm">Open Ledger</a>
-          </div>
-          <div class="alerts-list">
-            @for (entry of recentLedger(); track entry.id) {
-              <a routerLink="/finance/ledger" class="alert-row">
-                <span class="alert-icon" [class.urgent]="entry.type === 'Expense'">
-                  <app-icon [name]="entry.type === 'Income' ? 'trending-up' : 'trending-down'" [size]="15" />
-                </span>
-                <span class="alert-copy">
-                  <span class="alert-title">{{ entry.category }} · {{ entry.partyName }}</span>
-                  <span class="alert-detail tabular-nums">{{ entry.date }} · {{ entry.paymentMethod }}</span>
-                </span>
-                <span class="cell-title tabular-nums">{{ entry.type === 'Income' ? '+' : '-' }}{{ money(entry.amount) }}</span>
-              </a>
-            }
-          </div>
-        </div>
-      </section>
-    }
-
-    <!-- 4. DRIVER ROLE DASHBOARD -->
-    @case ('Driver') {
-      <section class="kpi-grid">
-        <app-stat-card label="My Active Hauls" [value]="driverActiveTripsCount()" icon="route" accent="blue" [subtitle]="driverTrips().length + ' total assigned'" />
-        <app-stat-card label="Assigned Unit" [value]="driverAssignedVehicle().unitNumber" icon="truck" accent="green" [subtitle]="driverAssignedVehicle().make + ' ' + driverAssignedVehicle().model" />
-        <app-stat-card label="Safety Score" [value]="activeDriverProfile().safetyScore + '/100'" icon="shield" accent="blue" subtitle="Zero safety incidents" />
-        <app-stat-card label="On-Time Delivery" [value]="activeDriverProfile().onTimeRate + '%'" icon="clock" accent="slate" [subtitle]="activeDriverProfile().totalTrips + ' career trips'" />
-      </section>
-
-      <section class="grid-main-aside">
-        <div class="erp-card">
-          <div class="erp-card-header">
-            <div>
-              <h2 class="erp-card-title">My Assigned Trips &amp; Route Manifest</h2>
-              <p class="erp-card-subtitle">Update transit progress or confirm delivery arrival</p>
-            </div>
-            <a routerLink="/trips" class="btn btn-soft btn-sm">Full Manifest</a>
-          </div>
-          <div class="dispatch-table-wrap">
-            <table class="mini-table">
-              <thead>
-                <tr>
-                  <th>Booking</th>
-                  <th>Route &amp; Cargo</th>
-                  <th>Schedule</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (trip of driverTrips(); track trip.id) {
-                  <tr>
-                    <td><span class="mono-code">{{ trip.bookingRef }}</span></td>
-                    <td>
-                      <div class="cell-stack">
-                        <span class="cell-title">{{ trip.origin }} → {{ trip.destination }}</span>
-                        <span class="cell-sub">{{ trip.cargoDescription }} ({{ trip.weightKg.toLocaleString() }} kg)</span>
-                      </div>
-                    </td>
-                    <td class="tabular-nums">
-                      <div class="cell-stack">
-                        <span>Pickup {{ trip.pickupDate }}</span>
-                        <span class="cell-sub">ETA {{ trip.etaDate }}</span>
-                      </div>
-                    </td>
-                    <td><app-status-badge [label]="trip.status" /></td>
-                    <td>
-                      @if (trip.status === 'Assigned') {
-                        <button type="button" class="btn btn-primary btn-sm" (click)="updateDriverTripStatus(trip.id, trip.bookingRef, 'In Transit')">
-                          Start Trip
-                        </button>
-                      } @else if (trip.status === 'In Transit') {
-                        <button type="button" class="btn btn-soft btn-sm" (click)="updateDriverTripStatus(trip.id, trip.bookingRef, 'Delivered')">
-                          Confirm POD
-                        </button>
-                      } @else {
-                        <span class="cell-sub">Completed</span>
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="aside-stack">
-          @if (driverAssignedVehicle(); as veh) {
-            <div class="erp-card">
-              <div class="erp-card-header">
-                <div>
-                  <h2 class="erp-card-title">Assigned Tractor Profile</h2>
-                  <p class="erp-card-subtitle">{{ veh.make }} {{ veh.model }} ({{ veh.year }})</p>
-                </div>
-                <app-status-badge [label]="veh.status" />
-              </div>
-              <div class="erp-card-body">
-                <div class="detail-kv-grid tabular-nums">
-                  <div>
-                    <div class="detail-kv-label">Unit &amp; Plate</div>
-                    <div class="detail-kv-value">{{ veh.unitNumber }} · {{ veh.licensePlate }}</div>
-                  </div>
-                  <div>
-                    <div class="detail-kv-label">Odometer</div>
-                    <div class="detail-kv-value">{{ veh.odometerKm.toLocaleString() }} km</div>
-                  </div>
-                  <div>
-                    <div class="detail-kv-label">Next Service</div>
-                    <div class="detail-kv-value">{{ veh.nextServiceKm.toLocaleString() }} km</div>
-                  </div>
-                  <div>
-                    <div class="detail-kv-label">Insurance Valid</div>
-                    <div class="detail-kv-value">{{ veh.insuranceExpiry }}</div>
-                  </div>
-                </div>
-              </div>
+      <section class="erp-card">
+        <div class="erp-card-header"><div><div class="erp-card-title">Receivables by age</div><div class="erp-card-subtitle">Total due {{ money(store.outstanding()) }}</div></div><a class="btn btn-ghost btn-sm" routerLink="/reports/outstanding">Report</a></div>
+        <div class="erp-card-body age-list">
+          @for (a of ageing(); track a.label) {
+            <div class="age-row">
+              <div class="age-top"><span>{{ a.label }}</span><strong class="tabular-nums">{{ money(a.value) }}</strong></div>
+              <div class="age-track"><span [style.width.%]="a.pct" [class.late]="a.late"></span></div>
             </div>
           }
-
-          <div class="erp-card">
-            <div class="erp-card-header">
-              <div>
-                <h2 class="erp-card-title">My Recent Fuel Logs</h2>
-                <p class="erp-card-subtitle">Fuel card transactions on record</p>
-              </div>
-              <a routerLink="/fuel-maintenance" class="btn btn-ghost btn-sm">Add Refill</a>
-            </div>
-            <div class="alerts-list">
-              @for (log of driverFuelLogs(); track log.id) {
-                <div class="alert-row">
-                  <span class="alert-icon"><app-icon name="fuel" [size]="15" /></span>
-                  <span class="alert-copy">
-                    <span class="alert-title">{{ log.station }}</span>
-                    <span class="alert-detail tabular-nums">{{ log.date }} · {{ log.liters }} L</span>
-                  </span>
-                  <span class="cell-title tabular-nums">{{ money(log.totalCost) }}</span>
-                </div>
-              }
-            </div>
-          </div>
         </div>
       </section>
-    }
+    </div>
+  }
+
+  <div class="grid-main-aside">
+    <section class="erp-card">
+      <div class="erp-card-header"><div><div class="erp-card-title">{{ isDriver() ? 'My trips' : 'Vehicles loading and on the road' }}</div></div>@if (auth.canAccessRoute('/dispatch/tracking')) { <a class="btn btn-ghost btn-sm" routerLink="/dispatch/tracking">Tracking</a> }</div>
+      <div class="table-wrap">
+        <table class="mini-table">
+          <thead><tr><th>Trip</th><th>Vehicle / Driver</th><th>Lane</th><th>Last Location</th><th>ETA</th><th>Status</th></tr></thead>
+          <tbody>
+            @for (t of running(); track t.id) {
+              <tr class="clickable" (click)="go('/dispatch/trips?trip=' + t.id)">
+                <td><span class="mono-code">{{ t.tripNo }}</span></td>
+                <td><div class="cell-stack"><span class="cell-title">{{ t.vehicleNo }}</span><span class="cell-sub">{{ t.driverName }}</span></div></td>
+                <td>{{ t.from }} → {{ t.to }}</td><td>{{ lastPlace(t) }}</td>
+                <td><div class="cell-stack tabular-nums"><span>{{ date(t.etaDate) }}</span>@if (late(t.etaDate) && t.status !== 'Planned') { <span class="cell-sub text-danger">{{ late(t.etaDate) }}d late</span> }</div></td>
+                <td><app-status-badge [label]="t.status" /></td>
+              </tr>
+            } @empty { <tr><td colspan="6" class="muted empty-note">No vehicle is loading or on the road.</td></tr> }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="erp-card">
+      <div class="erp-card-header"><div><div class="erp-card-title">Needs attention</div><div class="erp-card-subtitle">Expiring documents, late trips, overdue bills</div></div></div>
+      <div class="alert-list">
+        @for (a of alerts(); track a.id) {
+          <a class="alert-row" [routerLink]="a.route">
+            <span class="alert-icon" [class]="'sev-' + a.severity"><app-icon [name]="a.severity === 'info' ? 'clock' : 'alert-triangle'" [size]="14" /></span>
+            <span class="alert-copy"><span class="alert-title">{{ a.title }}</span><span class="alert-msg">{{ a.message }}</span></span>
+          </a>
+        } @empty { <p class="muted empty-note">Nothing needs attention right now.</p> }
+      </div>
+    </section>
+  </div>
+
+  @if (!isDriver()) {
+    <div class="grid-2">
+      <section class="erp-card">
+        <div class="erp-card-header"><div><div class="erp-card-title">Top customers by freight</div><div class="erp-card-subtitle">Last 3 months</div></div></div>
+        <div class="erp-card-body">@if (topCustomers().length) { <app-bar-chart [data]="topCustomers()" primaryLabel="Freight" prefix="₹" /> } @else { <p class="muted empty-note">No LRs yet.</p> }</div>
+      </section>
+      @if (finance()) {
+        <section class="erp-card">
+          <div class="erp-card-header"><div><div class="erp-card-title">Overdue invoices</div><div class="erp-card-subtitle">Oldest first. Follow up for payment.</div></div><a class="btn btn-ghost btn-sm" routerLink="/accounts/receipts">Receipts</a></div>
+          <div class="table-wrap"><table class="mini-table">
+            <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th class="num">Balance</th></tr></thead>
+            <tbody>
+              @for (x of overdueList(); track x.invoice.id) {
+                <tr><td><span class="mono-code">{{ x.invoice.invoiceNo }}</span></td><td>{{ store.customerName(x.invoice.customerId) }}</td><td><div class="cell-stack"><span>{{ date(x.invoice.dueDate) }}</span><span class="cell-sub text-danger">{{ late(x.invoice.dueDate) }}d late</span></div></td><td class="num">{{ money(x.balance) }}</td></tr>
+              } @empty { <tr><td colspan="4" class="muted empty-note">No invoice is overdue.</td></tr> }
+            </tbody>
+          </table></div>
+        </section>
+      } @else {
+        <section class="erp-card">
+          <div class="erp-card-header"><div><div class="erp-card-title">Fleet status</div><div class="erp-card-subtitle">Own and attached vehicles</div></div><a class="btn btn-ghost btn-sm" routerLink="/masters/vehicles">Vehicles</a></div>
+          <div class="erp-card-body">@if (fleetSlices().length) { <app-donut-chart [slices]="fleetSlices()" centerLabel="Vehicles" /> } @else { <p class="muted empty-note">No vehicles added yet.</p> }</div>
+        </section>
+      }
+    </div>
   }
 </div>

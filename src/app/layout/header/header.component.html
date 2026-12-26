@@ -1,71 +1,33 @@
 <header class="top-header">
   <div class="header-left">
+    <button type="button" class="btn btn-ghost btn-icon mobile-menu-btn" (click)="toggleMobileSidebar.emit()" aria-label="Open menu">
+      <app-icon name="menu" [size]="20" />
+    </button>
+
     @if (nav.activeModule(); as mod) {
-      <button
-        type="button"
-        class="btn btn-ghost btn-icon mobile-menu-btn"
-        (click)="toggleMobileSidebar.emit()"
-        aria-label="Open module menu"
-      >
-        <app-icon name="menu" [size]="20" />
-      </button>
-
-      <a [routerLink]="homeRoute" class="modules-btn" title="All modules">
-        <app-icon name="grid" [size]="16" />
-        <span>Modules</span>
-      </a>
-
       <div class="crumbs" [style.--accent]="mod.accent">
-        <span class="crumb-module">
-          <span class="crumb-dot"></span>
-          {{ mod.label }}
-        </span>
-        <app-icon name="chevron-right" [size]="14" />
-        <span class="crumb-page">{{ nav.activeItem()?.label }}</span>
+        <span class="crumb-module"><span class="crumb-dot"></span>{{ mod.label }}</span>
+        @if (mod.items.length > 1) {
+          <app-icon name="chevron-right" [size]="14" />
+          <span class="crumb-page">{{ nav.activeItem()?.label }}</span>
+        }
       </div>
-    } @else {
-      <a [routerLink]="homeRoute" class="home-brand">
-        <span class="home-brand-mark"><app-icon name="truck" [size]="18" /></span>
-        <span class="home-brand-text">
-          <span class="home-brand-name">{{ store.settings().companyName.split(' ')[0] }} TMS</span>
-          <span class="home-brand-sub">Transport &amp; Fleet ERP</span>
-        </span>
-      </a>
     }
 
     <div class="header-search-wrap">
       <app-icon name="search" [size]="16" class="search-icon" />
-      <input
-        type="text"
-        class="header-search-input"
-        placeholder="Search trips, vehicles, drivers, invoices..."
-        [ngModel]="searchQuery()"
-        (ngModelChange)="searchQuery.set($event)"
-        (focus)="searchFocused.set(true)"
-      />
-      @if (searchQuery()) {
-        <button type="button" class="search-clear" (click)="searchQuery.set('')" aria-label="Clear search">
-          <app-icon name="x" [size]="14" />
-        </button>
-      }
-
-      @if (searchFocused() && searchQuery().trim().length > 0) {
+      <input type="search" class="header-search-input" placeholder="Search LR, trip, vehicle, customer, menu..." aria-label="Search everything"
+        [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" (focus)="searchFocused.set(true)" />
+      @if (searchFocused() && searchQuery().trim().length > 1) {
         <div class="search-dropdown">
-          @if (searchResults().length === 0) {
-            <div class="search-empty">No accessible records match "{{ searchQuery() }}"</div>
-          } @else {
-            @for (item of searchResults(); track item.id) {
-              <button type="button" class="search-result-row" (click)="selectSearchResult(item)">
-                <span class="result-icon">
-                  <app-icon [name]="item.icon" [size]="15" />
-                </span>
-                <span class="result-copy">
-                  <span class="result-title">{{ item.title }}</span>
-                  <span class="result-sub">{{ item.subtitle }}</span>
-                </span>
-                <span class="result-badge">{{ item.category }}</span>
-              </button>
-            }
+          @for (item of searchResults(); track item.category + item.id) {
+            <button type="button" class="search-result-row" (click)="selectSearchResult(item)">
+              <span class="result-icon"><app-icon [name]="item.icon" [size]="15" /></span>
+              <span class="result-copy"><span class="result-title">{{ item.title }}</span><span class="result-sub">{{ item.subtitle }}</span></span>
+              <span class="result-badge">{{ item.category }}</span>
+            </button>
+          } @empty {
+            <div class="search-empty">Nothing matches "{{ searchQuery() }}"</div>
           }
         </div>
       }
@@ -73,86 +35,42 @@
   </div>
 
   <div class="header-right">
-    @if (auth.canAccessRoute('/trips')) {
-      <button
-        type="button"
-        class="btn btn-soft btn-sm quick-trip-btn"
-        (click)="navigateAndClose('/trips')"
-      >
-        <app-icon name="plus" [size]="15" />
-        <span>Dispatch Trip</span>
-      </button>
-    } @else if (auth.canAccessRoute('/finance/invoices')) {
-      <button
-        type="button"
-        class="btn btn-soft btn-sm quick-trip-btn"
-        (click)="navigateAndClose('/finance/invoices')"
-      >
-        <app-icon name="plus" [size]="15" />
-        <span>New Invoice</span>
-      </button>
+    @if (auth.canAccessRoute('/sales/bookings')) {
+      <a class="btn btn-soft btn-sm quick-trip-btn" routerLink="/sales/bookings"><app-icon name="plus" [size]="15" /><span>Booking</span></a>
+    } @else if (auth.canAccessRoute('/accounts/invoices')) {
+      <a class="btn btn-soft btn-sm quick-trip-btn" routerLink="/accounts/invoices"><app-icon name="plus" [size]="15" /><span>Invoice</span></a>
     }
 
+    @if (store.pendingWrites()) { <span class="text-muted" style="font-size:12px;white-space:nowrap" role="status">Saving…</span> }
     <div class="notif-wrap">
-      <button
-        type="button"
-        class="icon-trigger"
-        (click)="toggleNotifications()"
-        aria-label="Notifications"
-      >
+      <button type="button" class="icon-trigger" (click)="toggleNotifications()" [attr.aria-label]="'Alerts, ' + unread() + ' unread'">
         <app-icon name="bell" [size]="18" />
-        @if (store.unreadNotificationsCount() > 0) {
-          <span class="notif-badge tabular-nums">{{ store.unreadNotificationsCount() }}</span>
-        }
+        @if (unread() > 0) { <span class="notif-badge tabular-nums">{{ unread() > 99 ? '99+' : unread() }}</span> }
       </button>
-
       @if (notificationsOpen()) {
         <div class="popover-menu notif-popover">
           <div class="popover-head">
-            <span class="popover-title">Notifications</span>
-            @if (store.unreadNotificationsCount() > 0) {
-              <button type="button" class="link-btn" (click)="store.markAllNotificationsRead()">
-                Mark all read
-              </button>
-            }
-          </div>
-          <div style="padding:8px 10px;border-bottom:1px solid var(--border-subtle);background:var(--bg-app);">
-            <input
-              type="text"
-              class="form-control"
-              style="height:32px;font-size:12.5px;"
-              placeholder="Filter notifications..."
-              [ngModel]="notifQuery()"
-              (ngModelChange)="notifQuery.set($event)"
-            />
+            <span class="popover-title">Alerts</span>
+            @if (unread() > 0) { <button type="button" class="link-btn" (click)="store.markAllAlertsRead()">Mark all read</button> }
           </div>
           <div class="notif-list">
-            @for (item of filteredNotifications(); track item.id) {
-              <button
-                type="button"
-                class="notif-row"
-                [class.unread]="!item.read"
-                (click)="openNotificationRoute(item.id, item.route)"
-              >
+            @for (item of alerts().slice(0, 30); track item.id) {
+              <button type="button" class="notif-row" [class.unread]="!item.read" (click)="openAlert(item.id, item.route)">
                 <span class="notif-dot" [class]="'sev-' + item.severity"></span>
-                <span class="notif-content">
-                  <span class="notif-item-title">{{ item.title }}</span>
-                  <span class="notif-item-msg">{{ item.message }}</span>
-                  <span class="notif-time">{{ item.time }}</span>
-                </span>
+                <span class="notif-content"><span class="notif-item-title">{{ item.title }}</span><span class="notif-item-msg">{{ item.message }}</span></span>
               </button>
-            }
+            } @empty { <div class="search-empty">No alerts. Documents, e-way bills and payments are in order.</div> }
           </div>
         </div>
       }
     </div>
 
     <div class="profile-wrap">
-      <button type="button" class="profile-trigger" (click)="toggleProfile()">
-        <div class="avatar-badge">{{ auth.currentUser()?.avatarInitials ?? 'AR' }}</div>
+      <button type="button" class="profile-trigger" (click)="toggleProfile()" aria-label="Account menu">
+        <div class="avatar-badge">{{ auth.currentUser()?.avatarInitials }}</div>
         <div class="profile-meta">
-          <span class="profile-name">{{ auth.currentUser()?.fullName ?? 'Alex Rivera' }}</span>
-          <span class="profile-role">{{ auth.role() ?? 'Admin' }} · {{ auth.currentUser()?.title ?? 'Fleet Director' }}</span>
+          <span class="profile-name">{{ auth.currentUser()?.fullName }}</span>
+          <span class="profile-role">{{ auth.role() }} · {{ store.company().name }}</span>
         </div>
         <app-icon name="chevron-down" [size]="14" class="profile-caret" />
       </button>
@@ -160,53 +78,15 @@
       @if (profileOpen()) {
         <div class="popover-menu profile-popover">
           <div class="profile-card-head">
-            <div class="profile-name">{{ auth.currentUser()?.fullName ?? 'Alex Rivera' }}</div>
-            <div class="profile-email">{{ auth.currentUser()?.email ?? store.settings().supportEmail }}</div>
+            <div class="profile-name">{{ auth.currentUser()?.fullName }}</div>
+            <div class="profile-email">{{ auth.currentUser()?.email }}</div>
           </div>
-
-          <div style="padding:4px 8px 6px;">
-            <div style="font-size:11px;font-weight:600;color:var(--text-muted);margin-bottom:6px;">
-              Switch Role View
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:4px;">
-              @for (r of demoRoles; track r) {
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  [class.btn-soft]="auth.role() === r"
-                  [class.btn-ghost]="auth.role() !== r"
-                  style="height:28px;font-size:11.5px;justify-content:center;"
-                  (click)="switchRole(r)"
-                >
-                  {{ r }}
-                </button>
-              }
-            </div>
-          </div>
-
-          <div class="menu-divider"></div>
-
-          @if (auth.canAccessRoute('/reports')) {
-            <button type="button" class="menu-action" (click)="navigateAndClose('/reports')">
-              <app-icon name="bar-chart" [size]="15" />
-              <span>Operational Reports</span>
-            </button>
+          <button type="button" class="menu-action" (click)="navigateAndClose(homeRoute)"><app-icon name="grid" [size]="15" /><span>All Modules</span></button>
+          @if (auth.canAccessRoute('/admin/company')) {
+            <button type="button" class="menu-action" (click)="navigateAndClose('/admin/company')"><app-icon name="settings" [size]="15" /><span>Company Profile</span></button>
           }
-          @if (auth.canAccessRoute('/settings')) {
-            <button type="button" class="menu-action" (click)="navigateAndClose('/settings')">
-              <app-icon name="settings" [size]="15" />
-              <span>System Settings</span>
-            </button>
-          }
-          <button type="button" class="menu-action" (click)="resetDemo()">
-            <app-icon name="refresh" [size]="15" />
-            <span>Restore Demo Data</span>
-          </button>
           <div class="menu-divider"></div>
-          <button type="button" class="menu-action" style="color:var(--danger-text);" (click)="signOut()">
-            <app-icon name="log-out" [size]="15" />
-            <span>Sign Out</span>
-          </button>
+          <button type="button" class="menu-action" style="color:var(--danger-text);" (click)="signOut()"><app-icon name="log-out" [size]="15" /><span>Sign Out</span></button>
         </div>
       }
     </div>
