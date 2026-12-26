@@ -55,7 +55,7 @@ export interface DonutSlice {
               <span class="legend-name">{{ seg.label }}</span>
             </span>
             <span class="legend-val tabular-nums">
-              {{ valuePrefix() }}{{ seg.value.toLocaleString() }} ({{ seg.pct }}%)
+              {{ valuePrefix() }}{{ seg.value.toLocaleString('en-IN') }} ({{ seg.pct }}%)
             </span>
           </div>
         }

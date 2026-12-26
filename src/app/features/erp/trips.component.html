@@ -1,0 +1,217 @@
+<div class="page-stack">
+  <app-page-header eyebrow="Dispatch" [title]="isDriver() ? 'My Trips' : 'Trips & Dispatch'" subtitle="Place a vehicle against booked LRs, give the advance, and follow the trip until delivery.">
+    @if (!isDriver()) {
+      <button type="button" class="btn btn-primary" (click)="openCreate()"><app-icon name="plus" [size]="16" /> New Trip</button>
+    }
+  </app-page-header>
+
+  <section class="kpi-grid">
+    <app-stat-card label="LRs Waiting for Vehicle" [value]="pendingLrs().length" icon="file-text" accent="amber" />
+    <app-stat-card label="Loading / Planned" [value]="count('Planned')" icon="clock" accent="slate" />
+    <app-stat-card label="On the Road" [value]="count('In Transit') + count('Reached')" icon="navigation" accent="blue" />
+    <app-stat-card label="Delivered, Not Settled" [value]="count('Delivered')" icon="wallet" accent="red" subtitle="Settle driver or transporter" />
+  </section>
+
+  <div class="erp-card">
+    <div class="toolbar-card">
+      <div class="filter-toolbar">
+        <div class="segmented-tabs">
+          @for (s of ['All'].concat(statuses); track s) {
+            <button type="button" class="segmented-tab" [class.active]="status() === s" (click)="status.set(s)"><span>{{ s }}</span><span class="tab-count tabular-nums">{{ count(s) }}</span></button>
+          }
+        </div>
+        <div class="search-input-wrap">
+          <app-icon name="search" [size]="15" />
+          <input type="search" class="form-control" placeholder="Search trip, vehicle, driver, city..." aria-label="Search trips" [value]="query()" (input)="query.set($any($event.target).value)" />
+        </div>
+      </div>
+    </div>
+    <app-data-table [rows]="rows()" [columns]="columns()" [pageSize]="10" emptyTitle="No trips found" emptySubtitle="Create a trip once an LR is booked.">
+      <ng-template appCell="tripNo" let-row><span class="mono-code">{{ row.tripNo }}</span></ng-template>
+      <ng-template appCell="date" let-row><div class="cell-stack tabular-nums"><span>{{ date(row.date) }}</span><span class="cell-sub">ETA {{ date(row.etaDate) }}</span></div></ng-template>
+      <ng-template appCell="vehicle" let-row><div class="cell-stack"><span class="cell-title">{{ row.vehicleNo }}</span><span class="cell-sub">{{ row.vehicleMode === 'Market' ? 'Market · ' + store.vendorName(row.vendorId) : 'Own vehicle' }}</span></div></ng-template>
+      <ng-template appCell="driver" let-row><div class="cell-stack"><span>{{ row.driverName }}</span><span class="cell-sub">{{ row.driverPhone }}</span></div></ng-template>
+      <ng-template appCell="lane" let-row><div class="cell-stack"><span>{{ row.from }} → {{ row.to }}</span><span class="cell-sub">{{ row.lrIds.length }} LR · {{ num(row.distanceKm) }} km</span></div></ng-template>
+      <ng-template appCell="freight" let-row><span class="tabular-nums">{{ money(store.tripMoney(row).freight) }}</span></ng-template>
+      <ng-template appCell="profit" let-row><span class="cell-title tabular-nums" [class.text-danger]="store.tripMoney(row).profit < 0">{{ money(store.tripMoney(row).profit) }}</span></ng-template>
+      <ng-template appCell="status" let-row><app-status-badge [label]="row.status" /></ng-template>
+      <ng-template appCell="actions" let-row><button type="button" class="btn btn-soft btn-sm" (click)="openDetail(row.id)">Open</button></ng-template>
+    </app-data-table>
+  </div>
+</div>
+
+<!-- New trip -->
+<app-modal-drawer [open]="createOpen()" title="New Trip" subtitle="Choose the LRs to load, then the vehicle that will carry them." maxWidth="820px" (closed)="createOpen.set(false)">
+  <section class="form-section">
+    <h3 class="form-section-title">1. LRs to load ({{ selectedLrs().length }} selected · {{ loadTon().toFixed(2) }} T @if (canSeeMoney()) { · {{ money(loadFreight()) }} })</h3>
+    @if (pendingLrs().length) {
+      <div style="max-height:220px;overflow:auto;border:1px solid var(--border-color);border-radius:var(--radius-md)">
+        <table class="mini-table">
+          <thead><tr><th></th><th>LR No.</th><th>Consignor → Consignee</th><th>Lane</th><th class="num">Weight</th><th class="num">Freight</th></tr></thead>
+          <tbody>
+            @for (l of pendingLrs(); track l.id) {
+              <tr>
+                <td><input type="checkbox" [checked]="selectedLrs().includes(l.id)" (change)="toggleLr(l.id)" [attr.aria-label]="'Load ' + l.lrNo" /></td>
+                <td><span class="mono-code">{{ l.lrNo }}</span></td>
+                <td>{{ store.customerName(l.consignorId) }} → {{ store.customerName(l.consigneeId) }}</td>
+                <td>{{ l.from }} → {{ l.to }}</td>
+                <td class="num">{{ num(kg(l)) }} kg</td>
+                <td class="num">{{ money(lrTotal(l)) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <div class="info-note"><app-icon name="alert-triangle" [size]="15" /> No booked LR is waiting for a vehicle. Create an LR from a booking first.</div>
+    }
+  </section>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" id="tripForm" novalidate>
+    <section class="form-section">
+      <h3 class="form-section-title">2. Vehicle &amp; driver</h3>
+      <div class="form-grid">
+        <div class="form-field form-field-full"><label class="form-label">Vehicle Source <span class="form-required">*</span></label><app-select formControlName="vehicleMode" [options]="vehicleModeOptions" /></div>
+        @if (mode() === 'Own') {
+          <div class="form-field"><label class="form-label">Vehicle <span class="form-required">*</span></label><app-select formControlName="vehicleId" [options]="vehicleOptions()" placeholder="Available vehicles" (valueChange)="onVehicle($event)" /><span class="form-hint">Only vehicles with status Available are listed.</span></div>
+          <div class="form-field"><label class="form-label">Driver <span class="form-required">*</span></label><app-select formControlName="driverId" [options]="driverOptions()" placeholder="Available drivers" /></div>
+          <div class="form-field"><label class="form-label">Opening Odometer (km)</label><input type="number" class="form-control" formControlName="startKm" /></div>
+        } @else {
+          <div class="form-field"><label class="form-label">Transporter <span class="form-required">*</span></label><app-select formControlName="vendorId" [options]="vendorOptions()" placeholder="Market transporter" /></div>
+          <div class="form-field"><label class="form-label">Vehicle No. <span class="form-required">*</span></label><input class="form-control" formControlName="vehicleNo" placeholder="RJ14GA1234" maxlength="11" style="text-transform:uppercase" (input)="form.controls.vehicleNo.setValue($any($event.target).value.toUpperCase().replace(' ', ''))" />@if (form.controls.vehicleNo.touched && form.controls.vehicleNo.invalid) { <span class="form-error">Enter the number without spaces, e.g. RJ14GA1234.</span> }</div>
+          <div class="form-field"><label class="form-label">Driver Name <span class="form-required">*</span></label><input class="form-control" formControlName="driverName" /></div>
+          <div class="form-field"><label class="form-label">Driver Mobile <span class="form-required">*</span></label><input class="form-control" formControlName="driverPhone" maxlength="10" inputmode="numeric" />@if (form.controls.driverPhone.touched && form.controls.driverPhone.invalid) { <span class="form-error">Enter a 10-digit mobile number.</span> }</div>
+          <div class="form-field"><label class="form-label">Lorry Hire (₹) <span class="form-required">*</span></label><input type="number" class="form-control" formControlName="hireAmount" /><span class="form-hint" [class.text-danger]="margin() < 0">Margin on this load: {{ money(margin()) }}</span></div>
+        }
+        <div class="form-field"><label class="form-label">Start Date <span class="form-required">*</span></label><input type="date" class="form-control" formControlName="date" /></div>
+        <div class="form-field"><label class="form-label">Expected Arrival <span class="form-required">*</span></label><input type="date" class="form-control" formControlName="etaDate" />@if (form.controls.etaDate.touched && form.controls.etaDate.invalid) { <span class="form-error">Enter the expected arrival date.</span> }</div>
+      </div>
+    </section>
+    <section class="form-section">
+      <h3 class="form-section-title">3. Advance</h3>
+      <div class="form-grid">
+        <div class="form-field"><label class="form-label">{{ mode() === 'Own' ? 'Driver Advance (₹)' : 'Hire Advance (₹)' }}</label><input type="number" class="form-control" formControlName="advance" /><span class="form-hint">{{ mode() === 'Own' ? 'For toll, bhatta and other road expenses.' : 'Balance is paid after POD.' }}</span></div>
+        <div class="form-field"><label class="form-label">Paid By</label><app-select formControlName="advanceMode" [options]="modeOptions" /></div>
+        <div class="form-field form-field-full"><label class="form-label">Remarks</label><textarea class="form-control" rows="2" formControlName="remarks"></textarea></div>
+      </div>
+    </section>
+  </form>
+  <div modal-footer>
+    @if (formError()) { <span class="footer-error" role="alert"><app-icon name="alert-triangle" [size]="14" /> {{ formError() }}</span> }
+    <button type="button" class="btn btn-secondary" (click)="createOpen.set(false)">Cancel</button>
+    <button type="submit" form="tripForm" class="btn btn-primary">Create Trip</button>
+  </div>
+</app-modal-drawer>
+
+<!-- Trip detail -->
+<app-modal-drawer [open]="!!detail()" [title]="'Trip ' + (detail()?.tripNo ?? '')" [subtitle]="detail() ? detail()!.vehicleNo + ' · ' + detail()!.from + ' → ' + detail()!.to : ''" maxWidth="820px" [hasFooter]="false" (closed)="detailId.set(null)">
+  @if (detail(); as t) {
+    <div class="detail-kv-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div><div class="detail-kv-label">Status</div><div style="margin-top:4px"><app-status-badge [label]="t.status" /></div></div>
+      <div><div class="detail-kv-label">Driver</div><div class="detail-kv-value">{{ t.driverName }}</div><div class="cell-sub">{{ t.driverPhone }}</div></div>
+      <div><div class="detail-kv-label">Vehicle</div><div class="detail-kv-value">{{ t.vehicleNo }}</div><div class="cell-sub">{{ t.vehicleMode === 'Market' ? store.vendorName(t.vendorId) : 'Own vehicle' }}</div></div>
+      <div><div class="detail-kv-label">Start → ETA</div><div class="detail-kv-value">{{ date(t.date) }}</div><div class="cell-sub">ETA {{ date(t.etaDate) }}</div></div>
+    </div>
+
+    @if (actionError()) { <div class="info-note" style="margin-top:14px;background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-text)" role="alert"><app-icon name="alert-triangle" [size]="15" /> {{ actionError() }}</div> }
+
+    @if (nextStatus(t); as next) {
+      <section class="form-section">
+        <h3 class="form-section-title">Update status</h3>
+        <form [formGroup]="statusForm" class="form-grid-3">
+          <div class="form-field"><label class="form-label">Current Location <span class="form-required">*</span></label><input class="form-control" formControlName="location" /></div>
+          <div class="form-field"><label class="form-label">Note</label><input class="form-control" formControlName="note" placeholder="e.g. Crossed Udaipur toll" /></div>
+          @if (next === 'Delivered' && t.vehicleMode === 'Own') {
+            <div class="form-field"><label class="form-label">Closing Odometer (km) <span class="form-required">*</span></label><input type="number" class="form-control" formControlName="endKm" /><span class="form-hint">Opening {{ num(t.startKm) }} km</span></div>
+          }
+        </form>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <button type="button" class="btn btn-primary" (click)="advance(t)"><app-icon name="check" [size]="16" /> {{ nextLabel(t) }}</button>
+          @if (t.status !== 'Planned') { <button type="button" class="btn btn-secondary" (click)="addNote(t)"><app-icon name="map-pin" [size]="15" /> Save Location Only</button> }
+          @if (t.status === 'Planned' && !isDriver()) { <button type="button" class="btn btn-danger-soft" style="margin-left:auto" (click)="cancelAsk.set(true)">Cancel Trip</button> }
+        </div>
+      </section>
+    }
+
+    <section class="form-section">
+      <h3 class="form-section-title">LRs on this trip</h3>
+      <table class="mini-table">
+        <thead><tr><th>LR No.</th><th>Consignee</th><th>To</th><th>E-way Bill</th><th>Status</th>@if (canSeeMoney()) { <th class="num">Freight</th> }</tr></thead>
+        <tbody>
+          @for (l of detailLrs(); track l.id) {
+            <tr><td><span class="mono-code">{{ l.lrNo }}</span></td><td>{{ store.customerName(l.consigneeId) }}</td><td>{{ l.to }}</td><td class="tabular-nums">{{ l.ewayBill || '—' }} @if (l.ewayExpiry) { <span class="cell-sub">till {{ date(l.ewayExpiry) }}</span> }</td><td><app-status-badge [label]="l.status" /></td>@if (canSeeMoney()) { <td class="num">{{ money(lrTotal(l)) }}</td> }</tr>
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="form-section">
+      <h3 class="form-section-title">Advances</h3>
+      <table class="mini-table">
+        <thead><tr><th>Date</th><th>Mode</th><th>Remarks</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          @for (a of t.advances; track $index) { <tr><td>{{ date(a.date) }}</td><td>{{ a.mode }}</td><td>{{ a.remarks || '—' }}</td><td class="num">{{ money(a.amount) }}</td></tr> } @empty { <tr><td colspan="4" class="muted">No advance given.</td></tr> }
+        </tbody>
+      </table>
+      @if (editable(t) && !isDriver()) {
+        <form [formGroup]="advanceForm" (ngSubmit)="addAdvance(t)" class="inline-add">
+          <input type="date" class="form-control" formControlName="date" aria-label="Advance date" />
+          <input type="number" class="form-control" formControlName="amount" placeholder="Amount ₹" aria-label="Advance amount" />
+          <app-select formControlName="mode" [options]="modeOptions" />
+          <input class="form-control" formControlName="remarks" placeholder="Remarks" aria-label="Advance remarks" />
+          <button type="submit" class="btn btn-soft btn-sm"><app-icon name="plus" [size]="14" /> Add</button>
+        </form>
+      }
+    </section>
+
+    <section class="form-section">
+      <h3 class="form-section-title">Trip expenses</h3>
+      <table class="mini-table">
+        <thead><tr><th>Date</th><th>Head</th><th>Paid By</th><th>Remarks</th><th class="num">Amount</th><th></th></tr></thead>
+        <tbody>
+          @for (e of t.expenses; track $index) {
+            <tr><td>{{ date(e.date) }}</td><td>{{ e.head }}</td><td>{{ e.paidBy }}</td><td>{{ e.remarks || '—' }}</td><td class="num">{{ money(e.amount) }}</td>
+              <td>@if (editable(t)) { <button type="button" class="btn btn-ghost btn-icon" (click)="store.removeExpense(t.id, $index)" aria-label="Remove expense"><app-icon name="trash" [size]="14" /></button> }</td></tr>
+          } @empty { <tr><td colspan="6" class="muted">No expense entered.</td></tr> }
+          @for (f of detailFuel(); track f.id) { <tr><td>{{ date(f.date) }}</td><td>Diesel · {{ num(f.litres) }} L</td><td>{{ f.paidBy }}</td><td>{{ f.pump }}</td><td class="num">{{ money(f.amount) }}</td><td></td></tr> }
+        </tbody>
+      </table>
+      @if (editable(t)) {
+        <form [formGroup]="expenseForm" (ngSubmit)="addExpense(t)" class="inline-add">
+          <input type="date" class="form-control" formControlName="date" aria-label="Expense date" />
+          <app-select formControlName="head" [options]="headOptions" />
+          <input type="number" class="form-control" formControlName="amount" placeholder="Amount ₹" aria-label="Expense amount" />
+          <app-select formControlName="paidBy" [options]="paidByOptions" />
+          <button type="submit" class="btn btn-soft btn-sm"><app-icon name="plus" [size]="14" /> Add</button>
+        </form>
+        <span class="form-hint">Diesel is entered in Fleet → Fuel Log against this trip.</span>
+      }
+    </section>
+
+    @if (canSeeMoney() && detailMoney(); as m) {
+      <section class="form-section">
+        <h3 class="form-section-title">Trip profit</h3>
+        <div class="totals-box" style="margin-left:0;width:100%;max-width:380px">
+          <div><span>Freight earned</span><span class="tabular-nums">{{ money(m.freight) }}</span></div>
+          @if (t.vehicleMode === 'Market') { <div><span>Lorry hire</span><span class="tabular-nums">− {{ money(m.hire) }}</span></div> }
+          <div><span>Diesel</span><span class="tabular-nums">− {{ money(m.fuel) }}</span></div>
+          <div><span>Toll, bhatta and other</span><span class="tabular-nums">− {{ money(m.expenses) }}</span></div>
+          <div class="grand" [class.text-danger]="m.profit < 0"><span>Profit</span><span class="tabular-nums">{{ money(m.profit) }}</span></div>
+          @if (t.vehicleMode === 'Market') { <div class="muted"><span>Hire balance payable</span><span class="tabular-nums">{{ money(m.hireBalance) }}</span></div> }
+          @else { <div class="muted"><span>{{ m.driverBalance >= 0 ? 'Driver to return' : 'Payable to driver' }}</span><span class="tabular-nums">{{ money(m.driverBalance >= 0 ? m.driverBalance : -m.driverBalance) }}</span></div> }
+        </div>
+      </section>
+    }
+
+    <section class="form-section">
+      <h3 class="form-section-title">Timeline</h3>
+      <ol class="timeline">
+        @for (e of t.events.slice().reverse(); track $index) {
+          <li><span class="timeline-dot"></span><div><strong>{{ e.status }}</strong> · {{ e.location }}<div class="cell-sub">{{ dateTime(e.at) }}@if (e.note) { · {{ e.note }} }</div></div></li>
+        }
+      </ol>
+    </section>
+  }
+</app-modal-drawer>
+
+<app-confirm-dialog [open]="cancelAsk()" title="Cancel trip" confirmLabel="Cancel Trip" message="The vehicle and driver will be freed and the LRs will go back to waiting for a vehicle." (cancelled)="cancelAsk.set(false)" (confirmed)="confirmCancel()" />

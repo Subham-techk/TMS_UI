@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { UserRole } from '../models/tms.models';
-import { HOME_ROUTE } from '../services/navigation.config';
+import { UserRole } from '../models/auth.models';
+import { LANDING_ROUTE } from '../services/navigation.config';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 
@@ -20,7 +20,7 @@ export const guestGuard: CanActivateFn = () => {
   if (!auth.isAuthenticated()) {
     return true;
   }
-  return router.createUrlTree([HOME_ROUTE]);
+  return router.createUrlTree([LANDING_ROUTE]);
 };
 
 export const roleGuard: CanActivateFn = (route) => {
@@ -40,5 +40,5 @@ export const roleGuard: CanActivateFn = (route) => {
   }
 
   toast.warning('Access restricted', `${userRole} role does not have permission for that module.`);
-  return router.createUrlTree([HOME_ROUTE]);
+  return router.createUrlTree([LANDING_ROUTE]);
 };

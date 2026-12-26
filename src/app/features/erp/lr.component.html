@@ -1,0 +1,172 @@
+<div class="page-stack">
+  <app-page-header eyebrow="Booking" title="LR / Bilty" subtitle="Lorry receipt issued for every consignment. It carries the goods, e-way bill and freight details.">
+    <button type="button" class="btn btn-secondary" (click)="export()"><app-icon name="download" [size]="16" /> Export</button>
+    <button type="button" class="btn btn-primary" (click)="openCreate()"><app-icon name="plus" [size]="16" /> New LR</button>
+  </app-page-header>
+
+  <section class="kpi-grid">
+    <app-stat-card label="LRs This Month" [value]="monthCount()" icon="file-text" accent="blue" />
+    <app-stat-card label="Waiting for Vehicle" [value]="waitingVehicle()" icon="truck" accent="amber" subtitle="Not yet on a trip" />
+    <app-stat-card label="POD Pending" [value]="store.podPending().length" icon="clock" accent="red" subtitle="Delivered, receipt not in" />
+    <app-stat-card label="Ready to Bill" [value]="store.unbilledLrs().length" icon="wallet" accent="green" />
+  </section>
+
+  <div class="erp-card">
+    <div class="toolbar-card">
+      <div class="filter-toolbar">
+        <div class="segmented-tabs">
+          @for (s of ['All'].concat(statuses); track s) {
+            <button type="button" class="segmented-tab" [class.active]="status() === s" (click)="status.set(s)"><span>{{ s }}</span><span class="tab-count tabular-nums">{{ count(s) }}</span></button>
+          }
+        </div>
+        <div class="search-input-wrap">
+          <app-icon name="search" [size]="15" />
+          <input type="search" class="form-control" placeholder="Search LR, party, city, e-way bill..." aria-label="Search LRs" [value]="query()" (input)="query.set($any($event.target).value)" />
+        </div>
+      </div>
+    </div>
+
+    <app-data-table [rows]="rows()" [columns]="columns" [pageSize]="10" emptyTitle="No LR found" emptySubtitle="Create an LR from a confirmed booking.">
+      <ng-template appCell="lrNo" let-row><span class="mono-code">{{ row.lrNo }}</span></ng-template>
+      <ng-template appCell="date" let-row><span class="tabular-nums">{{ date(row.date) }}</span></ng-template>
+      <ng-template appCell="parties" let-row><div class="cell-stack"><span class="cell-title">{{ store.customerName(row.consignorId) }}</span><span class="cell-sub">→ {{ store.customerName(row.consigneeId) }}</span></div></ng-template>
+      <ng-template appCell="lane" let-row><div class="cell-stack"><span>{{ row.from }} → {{ row.to }}</span><span class="cell-sub">{{ row.freightTerms }}</span></div></ng-template>
+      <ng-template appCell="load" let-row><div class="cell-stack tabular-nums"><span>{{ pkgs(row) }} pkgs</span><span class="cell-sub">{{ num(kg(row)) }} kg</span></div></ng-template>
+      <ng-template appCell="eway" let-row><div class="cell-stack tabular-nums"><span>{{ row.ewayBill || '—' }}</span>@if (row.ewayExpiry) { <span class="cell-sub">till {{ date(row.ewayExpiry) }}</span> }</div></ng-template>
+      <ng-template appCell="amount" let-row><span class="cell-title tabular-nums">{{ money(lrTotal(row)) }}</span></ng-template>
+      <ng-template appCell="status" let-row><app-status-badge [label]="row.status" /></ng-template>
+      <ng-template appCell="actions" let-row>
+        <div class="row-actions">
+          <button type="button" class="btn btn-ghost btn-icon" (click)="printing.set(row)" title="View / Print" aria-label="View or print LR"><app-icon name="printer" [size]="15" /></button>
+          <button type="button" class="btn btn-ghost btn-icon" (click)="openEdit(row)" title="Edit" aria-label="Edit LR"><app-icon name="edit" [size]="15" /></button>
+          @if (row.status === 'Booked') { <button type="button" class="btn btn-ghost btn-icon" (click)="cancelTarget.set(row)" title="Cancel LR" aria-label="Cancel LR"><app-icon name="x" [size]="15" /></button> }
+        </div>
+      </ng-template>
+    </app-data-table>
+  </div>
+</div>
+
+<app-modal-drawer [open]="drawerOpen()" [title]="editing() ? 'Edit LR ' + editing()!.lrNo : 'New Lorry Receipt'" subtitle="Pick a booking to fill most of this form automatically." maxWidth="860px" (closed)="drawerOpen.set(false)">
+  <form [formGroup]="form" (ngSubmit)="submit()" id="lrForm" novalidate>
+    <section class="form-section">
+      <h3 class="form-section-title">Consignment</h3>
+      <div class="form-grid-3">
+        <div class="form-field"><label class="form-label">LR No. <span class="form-required">*</span></label><input class="form-control" formControlName="lrNo" /></div>
+        <div class="form-field"><label class="form-label">LR Date <span class="form-required">*</span></label><input type="date" class="form-control" formControlName="date" /></div>
+        <div class="form-field"><label class="form-label">Branch <span class="form-required">*</span></label><app-select formControlName="branchId" [options]="branchOptions()" /></div>
+        <div class="form-field form-field-full"><label class="form-label">Against Booking</label><app-select formControlName="bookingId" [options]="bookingOptions()" placeholder="Select a confirmed booking" (valueChange)="onBooking($event)" /></div>
+        <div class="form-field"><label class="form-label">Billing Party <span class="form-required">*</span></label><app-select formControlName="customerId" [options]="customerOptions()" />@if (bad('customerId')) { <span class="form-error">Select who will be billed.</span> }</div>
+        <div class="form-field"><label class="form-label">Consignor <span class="form-required">*</span></label><app-select formControlName="consignorId" [options]="customerOptions()" (valueChange)="onParty('consignorId', $event)" />@if (bad('consignorId')) { <span class="form-error">Select the sender.</span> }</div>
+        <div class="form-field"><label class="form-label">Consignee <span class="form-required">*</span></label><app-select formControlName="consigneeId" [options]="customerOptions()" (valueChange)="onParty('consigneeId', $event)" />@if (bad('consigneeId')) { <span class="form-error">Select the receiver.</span> }</div>
+        <div class="form-field"><label class="form-label">From <span class="form-required">*</span></label><app-select formControlName="from" [options]="cityOptions()" /></div>
+        <div class="form-field"><label class="form-label">To <span class="form-required">*</span></label><app-select formControlName="to" [options]="cityOptions()" /></div>
+        <div class="form-field"><label class="form-label">Freight Terms <span class="form-required">*</span></label><app-select formControlName="freightTerms" [options]="termOptions" /></div>
+        <div class="form-field"><label class="form-label">Pickup Address <span class="form-required">*</span></label><textarea class="form-control" rows="2" formControlName="pickupAddress"></textarea></div>
+        <div class="form-field"><label class="form-label">Delivery Address <span class="form-required">*</span></label><textarea class="form-control" rows="2" formControlName="deliveryAddress"></textarea></div>
+        <div class="form-field"><label class="form-label">Delivery / Risk</label>
+          <app-select formControlName="deliveryType" [options]="deliveryOptions" /><app-select formControlName="riskType" [options]="riskOptions" />
+        </div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3 class="form-section-title">Goods</h3>
+      <table class="mini-table" formArrayName="items">
+        <thead><tr><th>Description *</th><th>Packing</th><th>Packages *</th><th>Actual Kg *</th><th>Charged Kg *</th><th></th></tr></thead>
+        <tbody>
+          @for (item of items.controls; track item; let i = $index) {
+            <tr [formGroupName]="i">
+              <td style="min-width:200px"><app-select formControlName="description" [options]="materialOptions()" placeholder="Material" /></td>
+              <td style="min-width:120px"><app-select formControlName="packing" [options]="packingOptions" /></td>
+              <td><input type="number" class="form-control" formControlName="packages" aria-label="Packages" /></td>
+              <td><input type="number" class="form-control" formControlName="actualKg" aria-label="Actual weight in kg" /></td>
+              <td><input type="number" class="form-control" formControlName="chargedKg" aria-label="Charged weight in kg" /></td>
+              <td><button type="button" class="btn btn-ghost btn-icon" (click)="removeItem(i)" [disabled]="items.length === 1" aria-label="Remove line"><app-icon name="trash" [size]="15" /></button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <button type="button" class="btn btn-soft btn-sm" style="margin-top:10px" (click)="addItem()"><app-icon name="plus" [size]="14" /> Add Goods Line</button>
+    </section>
+
+    <section class="form-section">
+      <h3 class="form-section-title">Party Invoice &amp; E-way Bill</h3>
+      <div class="form-grid-3">
+        <div class="form-field"><label class="form-label">Invoice No. <span class="form-required">*</span></label><input class="form-control" formControlName="invoiceNo" />@if (bad('invoiceNo')) { <span class="form-error">Enter the consignor's invoice number.</span> }</div>
+        <div class="form-field"><label class="form-label">Invoice Date <span class="form-required">*</span></label><input type="date" class="form-control" formControlName="invoiceDate" /></div>
+        <div class="form-field"><label class="form-label">Goods Value (₹) <span class="form-required">*</span></label><input type="number" class="form-control" formControlName="invoiceValue" />@if (bad('invoiceValue')) { <span class="form-error">Enter the value of goods.</span> }</div>
+        <div class="form-field"><label class="form-label">E-way Bill No.</label><input class="form-control" formControlName="ewayBill" maxlength="12" inputmode="numeric" (blur)="suggestEwayExpiry()" />@if (bad('ewayBill')) { <span class="form-error">E-way bill number is 12 digits.</span> } @else { <span class="form-hint">Needed when goods value is above ₹50,000.</span> }</div>
+        <div class="form-field"><label class="form-label">E-way Valid Till</label><input type="date" class="form-control" formControlName="ewayExpiry" /></div>
+      </div>
+    </section>
+
+    <section class="form-section">
+      <h3 class="form-section-title">Freight</h3>
+      <div class="form-grid-3">
+        <div class="form-field"><label class="form-label">Freight (₹) <span class="form-required">*</span></label><input type="number" class="form-control" formControlName="freight" />@if (bad('freight')) { <span class="form-error">Freight must be more than zero.</span> }</div>
+        <div class="form-field"><label class="form-label">Loading (₹)</label><input type="number" class="form-control" formControlName="loading" /></div>
+        <div class="form-field"><label class="form-label">Unloading (₹)</label><input type="number" class="form-control" formControlName="unloading" /></div>
+        <div class="form-field"><label class="form-label">Detention (₹)</label><input type="number" class="form-control" formControlName="detention" /></div>
+        <div class="form-field"><label class="form-label">Docket / Statistical (₹)</label><input type="number" class="form-control" formControlName="docket" /></div>
+        <div class="form-field"><label class="form-label">Total Freight</label><div class="form-control tabular-nums" style="display:flex;align-items:center;font-weight:700;background:var(--bg-app)">{{ money(total()) }}</div></div>
+        <div class="form-field form-field-full"><label class="form-label">Remarks</label><textarea class="form-control" rows="2" formControlName="remarks"></textarea></div>
+      </div>
+    </section>
+  </form>
+  <div modal-footer>
+    @if (formError()) { <span class="footer-error" role="alert"><app-icon name="alert-triangle" [size]="14" /> {{ formError() }}</span> }
+    <button type="button" class="btn btn-secondary" (click)="drawerOpen.set(false)">Cancel</button>
+    <button type="submit" form="lrForm" class="btn btn-primary">Save LR</button>
+  </div>
+</app-modal-drawer>
+
+<app-modal-drawer [open]="!!printing()" [title]="'Lorry Receipt ' + (printing()?.lrNo ?? '')" mode="modal" maxWidth="900px" (closed)="printing.set(null)">
+  @if (printing(); as l) {
+    <div class="print-area doc">
+      <div class="doc-head">
+        <div>
+          <div class="doc-company">{{ store.company().legalName }}</div>
+          <div>{{ store.company().address }}, {{ store.company().city }}, {{ store.company().state }} - {{ store.company().pincode }}</div>
+          <div>GSTIN {{ store.company().gstin }} · PAN {{ store.company().pan }} · Ph {{ store.company().phone }}</div>
+        </div>
+        <div class="doc-title"><span>LORRY RECEIPT</span><strong>{{ l.lrNo }}</strong><span>{{ date(l.date) }}</span></div>
+      </div>
+      <div class="doc-grid">
+        <div><h4>Consignor</h4><strong>{{ store.customerName(l.consignorId) }}</strong><p>{{ l.pickupAddress }}</p><p>GSTIN {{ store.customer(l.consignorId)?.gstin || '—' }}</p></div>
+        <div><h4>Consignee</h4><strong>{{ store.customerName(l.consigneeId) }}</strong><p>{{ l.deliveryAddress }}</p><p>GSTIN {{ store.customer(l.consigneeId)?.gstin || '—' }}</p></div>
+        <div><h4>Movement</h4><p><b>{{ l.from }}</b> → <b>{{ l.to }}</b></p><p>Vehicle: {{ store.trip(l.tripId)?.vehicleNo || 'Not placed' }}</p><p>{{ l.deliveryType }} · {{ l.riskType }}</p></div>
+      </div>
+      <table class="doc-table">
+        <thead><tr><th>#</th><th>Description of Goods</th><th>Packing</th><th class="num">Packages</th><th class="num">Actual Kg</th><th class="num">Charged Kg</th></tr></thead>
+        <tbody>
+          @for (i of l.items; track $index) { <tr><td>{{ $index + 1 }}</td><td>{{ i.description }}</td><td>{{ i.packing }}</td><td class="num">{{ i.packages }}</td><td class="num">{{ num(i.actualKg) }}</td><td class="num">{{ num(i.chargedKg) }}</td></tr> }
+        </tbody>
+      </table>
+      <div class="doc-grid two">
+        <div>
+          <p>Party Invoice: <b>{{ l.invoiceNo }}</b> dated {{ date(l.invoiceDate) }}</p>
+          <p>Goods Value: <b>{{ money(l.invoiceValue) }}</b></p>
+          <p>E-way Bill: <b>{{ l.ewayBill || 'Not applicable' }}</b> @if (l.ewayExpiry) { (valid till {{ date(l.ewayExpiry) }}) }</p>
+          <p>Freight Terms: <b>{{ l.freightTerms }}</b></p>
+          <p>GST Payable By: <b>{{ gstPayer(l) }}</b></p>
+        </div>
+        <div class="totals-box">
+          <div><span>Freight</span><span>{{ money(l.freight) }}</span></div>
+          <div><span>Loading / Unloading</span><span>{{ money(+l.loading + +l.unloading) }}</span></div>
+          <div><span>Detention</span><span>{{ money(l.detention) }}</span></div>
+          <div><span>Docket Charges</span><span>{{ money(l.docket) }}</span></div>
+          <div class="grand"><span>Total</span><span>{{ money(lrTotal(l)) }}</span></div>
+        </div>
+      </div>
+      <p class="doc-words">{{ words(lrTotal(l)) }}</p>
+      <p class="doc-terms">{{ store.company().lrTerms }}</p>
+      <div class="doc-sign"><span>Consignor's Signature</span><span>Receiver's Signature &amp; Stamp</span><span>For {{ store.company().name }}</span></div>
+    </div>
+  }
+  <div modal-footer>
+    <button type="button" class="btn btn-secondary" (click)="printing.set(null)">Close</button>
+    <button type="button" class="btn btn-primary" (click)="print()"><app-icon name="printer" [size]="16" /> Print</button>
+  </div>
+</app-modal-drawer>
+
+<app-confirm-dialog [open]="!!cancelTarget()" title="Cancel LR" confirmLabel="Cancel LR" [message]="'LR ' + (cancelTarget()?.lrNo ?? '') + ' will be marked cancelled and its booking reopened.'" (cancelled)="cancelTarget.set(null)" (confirmed)="confirmCancel()" />

@@ -23,7 +23,7 @@ export interface BarDatum {
             stroke-width="1"
           />
           <text [attr.x]="padLeft - 8" [attr.y]="tick.y + 4" text-anchor="end" class="axis-text tabular-nums">
-            {{ tick.value }}
+            {{ short(tick.value) }}
           </text>
         }
 
@@ -69,11 +69,11 @@ export interface BarDatum {
         <div class="bar-tooltip" [style.left.%]="(active.centerX / width) * 100">
           <div class="tip-label">{{ active.label }}</div>
           <div class="tip-val tabular-nums">
-            {{ primaryLabel() }}: <strong>{{ prefix() }}{{ active.value.toLocaleString() }}{{ suffix() }}</strong>
+            {{ primaryLabel() }}: <strong>{{ prefix() }}{{ active.value.toLocaleString('en-IN') }}{{ suffix() }}</strong>
           </div>
           @if (active.secondaryValue !== undefined) {
             <div class="tip-val tabular-nums">
-              {{ secondaryLabel() }}: <strong>{{ prefix() }}{{ active.secondaryValue.toLocaleString() }}{{ suffix() }}</strong>
+              {{ secondaryLabel() }}: <strong>{{ prefix() }}{{ active.secondaryValue.toLocaleString('en-IN') }}{{ suffix() }}</strong>
             </div>
           }
         </div>
@@ -136,7 +136,7 @@ export class BarChartComponent {
   protected readonly padTop = 16;
   protected readonly padRight = 14;
   protected readonly padBottom = 28;
-  protected readonly padLeft = 36;
+  protected readonly padLeft = 52;
 
   protected readonly hoveredIdx = signal<number | null>(null);
 
@@ -156,6 +156,12 @@ export class BarChartComponent {
       y: this.padTop + plotH * r
     }));
   });
+
+  /** Axis labels in thousands, lakhs or crores so large rupee values stay readable. */
+  protected short(v: number): string {
+    const n = v >= 1e7 ? `${+(v / 1e7).toFixed(1)}Cr` : v >= 1e5 ? `${+(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `${+(v / 1e3).toFixed(1)}K` : `${v}`;
+    return `${this.prefix()}${n}${this.suffix()}`;
+  }
 
   protected readonly bars = computed(() => {
     const items = this.data();

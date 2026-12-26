@@ -1,178 +1,99 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { AuthUser, UserRole } from '../models/tms.models';
+import { ApiService, apiError } from '../api/api.service';
+import { SessionService } from '../api/session.service';
+import { CompanyProfile } from '../erp/erp.models';
+import { AuthUser, UserRole } from '../models/auth.models';
+import { ROUTE_ROLES } from './navigation.config';
 
-export interface DemoAccount extends AuthUser {
-  password: string;
-  description: string;
+/** Response of `POST /auth/login` and `POST /auth/register`. */
+export interface AuthResponse { token: string; user: AuthUser; }
+
+/** Body of `POST /auth/register`: the company and its first admin user. */
+export interface RegisterRequest {
+  company: CompanyProfile;
+  admin: { name: string; email: string; phone: string; password: string };
 }
 
-export const DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    id: 'USR-ADMIN',
-    fullName: 'Alex Rivera',
-    email: 'admin@meridiantms.io',
-    password: 'password123',
-    role: 'Admin',
-    title: 'Fleet Operations Director',
-    avatarInitials: 'AR',
-    description: 'Full executive access across dispatch, fleet, partners, finance, and settings.'
-  },
-  {
-    id: 'USR-DISP',
-    fullName: 'Maya Lin',
-    email: 'dispatch@meridiantms.io',
-    password: 'password123',
-    role: 'Dispatcher',
-    title: 'Lead Dispatch Coordinator',
-    avatarInitials: 'ML',
-    description: 'Trip bookings, route lanes, vehicle allocation, drivers, and fuel tracking.'
-  },
-  {
-    id: 'USR-ACCT',
-    fullName: 'Jordan Blake',
-    email: 'finance@meridiantms.io',
-    password: 'password123',
-    role: 'Accountant',
-    title: 'Financial Controller',
-    avatarInitials: 'JB',
-    description: 'Income & expense ledger, customer invoicing, payments, and AR reports.'
-  },
-  {
-    id: 'USR-DRV',
-    fullName: 'Marcus Vance',
-    email: 'm.vance@meridiantms.io',
-    password: 'password123',
-    role: 'Driver',
-    title: 'Senior Linehaul Driver',
-    avatarInitials: 'MV',
-    linkedDriverId: 'DRV-201',
-    description: 'Personal trip queue, delivery updates, assigned tractor, and fuel logs.'
-  }
-];
+export interface AuthResult { ok: boolean; error?: string; }
 
-const ROUTE_ROLE_MATRIX: Record<string, UserRole[]> = {
-  '/dashboard': ['Admin', 'Dispatcher', 'Accountant', 'Driver'],
-  '/trips': ['Admin', 'Dispatcher', 'Driver'],
-  '/routes': ['Admin', 'Dispatcher'],
-  '/fleet': ['Admin', 'Dispatcher'],
-  '/vehicles': ['Admin', 'Dispatcher', 'Driver'],
-  '/drivers': ['Admin', 'Dispatcher'],
-  '/fuel-maintenance': ['Admin', 'Dispatcher', 'Driver'],
-  '/parties': ['Admin', 'Dispatcher', 'Accountant'],
-  '/parties/customers': ['Admin', 'Dispatcher', 'Accountant'],
-  '/parties/vendors': ['Admin', 'Accountant'],
-  '/finance/ledger': ['Admin', 'Accountant'],
-  '/finance/invoices': ['Admin', 'Accountant'],
-  '/reports': ['Admin', 'Accountant'],
-  '/settings': ['Admin']
-};
-
-const AUTH_STORAGE_KEY = 'meridian_tms_auth_user_v1';
+const ROLE_TITLE: Record<UserRole, string> = { Admin: 'Company Admin', Dispatcher: 'Traffic In-charge', Accountant: 'Accounts', Driver: 'Driver' };
+const initialsOf = (name: string): string => name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'U';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly router = inject(Router);
-
-  private readonly _currentUser = signal<AuthUser | null>(this.loadStoredUser());
+  private readonly api = inject(ApiService);
+  private readonly session = inject(SessionService);
+  private readonly _currentUser = signal<AuthUser | null>(null);
 
   readonly currentUser = this._currentUser.asReadonly();
   readonly isAuthenticated = computed(() => !!this._currentUser());
   readonly role = computed<UserRole | null>(() => this._currentUser()?.role ?? null);
 
-  login(email: string, password: string, preferredRole?: UserRole): { ok: boolean; error?: string } {
-    const normalizedEmail = email.trim().toLowerCase();
-    const matched = DEMO_ACCOUNTS.find((a) => a.email.toLowerCase() === normalizedEmail);
-
-    if (matched) {
-      if (password !== matched.password) {
-        return { ok: false, error: 'Incorrect password. Demo password is "password123".' };
-      }
-      this.persistUser(matched);
-      return { ok: true };
-    }
-
-    // Allow custom valid corporate login using selected role when password >= 6 chars
-    if (!normalizedEmail.includes('@') || password.trim().length < 6) {
-      return { ok: false, error: 'Enter a valid email and password (min 6 characters).' };
-    }
-
-    const fallbackRole: UserRole = preferredRole ?? 'Admin';
-    const template = DEMO_ACCOUNTS.find((a) => a.role === fallbackRole) ?? DEMO_ACCOUNTS[0];
-    const namePart = normalizedEmail.split('@')[0].replace(/[._-]+/g, ' ');
-    const formattedName =
-      namePart
-        .split(' ')
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ') || template.fullName;
-    const initials = formattedName
-      .split(' ')
-      .slice(0, 2)
-      .map((w) => w.charAt(0).toUpperCase())
-      .join('');
-
-    this.persistUser({
-      ...template,
-      id: `USR-${fallbackRole.toUpperCase()}`,
-      fullName: formattedName,
-      email: normalizedEmail,
-      avatarInitials: initials || template.avatarInitials
-    });
-    return { ok: true };
+  constructor() {
+    // The interceptor clears the token when the server answers 401; drop the user with it.
+    effect(() => { if (!this.session.token()) untracked(() => this._currentUser.set(null)); });
   }
 
-  loginAsRole(role: UserRole): void {
-    const account = DEMO_ACCOUNTS.find((a) => a.role === role) ?? DEMO_ACCOUNTS[0];
-    this.persistUser(account);
+  /** `POST /auth/login` */
+  async signIn(email: string, password: string): Promise<AuthResult> {
+    try {
+      const res = await this.api.post<AuthResponse>('auth/login', { email: email.trim().toLowerCase(), password });
+      return this.accept(res);
+    } catch (e) {
+      return { ok: false, error: apiError(e) };
+    }
+  }
+
+  /** `POST /auth/register`: creates the company with its first admin and signs that admin in. */
+  async register(request: RegisterRequest): Promise<AuthResult> {
+    try {
+      const res = await this.api.post<AuthResponse>('auth/register', request);
+      return this.accept(res);
+    } catch (e) {
+      return { ok: false, error: apiError(e) };
+    }
+  }
+
+  /** `GET /auth/me`: restores the signed-in user after a page refresh. Runs once before the app starts. */
+  async restore(): Promise<void> {
+    if (!this.session.token()) return;
+    try {
+      this._currentUser.set(this.normalize(await this.api.get<AuthUser>('auth/me')));
+    } catch (e) {
+      // Only a rejected token ends the session; if the server is just unreachable the token is kept for the next try.
+      if (e instanceof HttpErrorResponse && (e.status === 401 || e.status === 403)) this.session.set(null);
+    }
+  }
+
+  /** Starts a session from a token and user the API has issued. */
+  startSession(token: string, user: AuthUser): void {
+    this.session.set(token);
+    this._currentUser.set(this.normalize(user));
   }
 
   logout(): void {
+    this.session.set(null);
     this._currentUser.set(null);
-    try {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
     this.router.navigateByUrl('/login');
   }
 
   canAccessRoute(route: string, roleOverride?: UserRole | null): boolean {
     const activeRole = roleOverride ?? this.role();
     if (!activeRole) return false;
-    const allowed = ROUTE_ROLE_MATRIX[route];
+    const allowed = ROUTE_ROLES[route];
     return allowed ? allowed.includes(activeRole) : true;
   }
 
-  private persistUser(account: AuthUser): void {
-    const user: AuthUser = {
-      id: account.id,
-      fullName: account.fullName,
-      email: account.email,
-      role: account.role,
-      title: account.title,
-      avatarInitials: account.avatarInitials,
-      linkedDriverId: account.linkedDriverId
-    };
-    this._currentUser.set(user);
-    try {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
-    } catch {
-      // Ignore storage errors
-    }
+  private accept(res: AuthResponse | null): AuthResult {
+    if (!res?.token || !res.user?.email || !res.user.role) return { ok: false, error: 'The server sent an unexpected sign-in response.' };
+    this.startSession(res.token, res.user);
+    return { ok: true };
   }
 
-  private loadStoredUser(): AuthUser | null {
-    try {
-      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as AuthUser;
-      if (parsed && parsed.email && parsed.role) {
-        return parsed;
-      }
-    } catch {
-      // Ignore malformed storage
-    }
-    return null;
+  private normalize(u: AuthUser): AuthUser {
+    return { ...u, title: u.title || ROLE_TITLE[u.role] || u.role, avatarInitials: u.avatarInitials || initialsOf(u.fullName || u.email) };
   }
 }

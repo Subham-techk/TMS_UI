@@ -1,0 +1,164 @@
+<div class="page-stack">
+  <app-page-header [eyebrow]="cfg.eyebrow" [title]="cfg.title" [subtitle]="cfg.subtitle">
+    <button type="button" class="btn btn-secondary" (click)="export()" [disabled]="!rows().length">
+      <app-icon name="download" [size]="16" /> Export
+    </button>
+    <button type="button" class="btn btn-primary" (click)="openCreate()">
+      <app-icon name="plus" [size]="16" /> New {{ cfg.singular }}
+    </button>
+  </app-page-header>
+
+  @if (stats().length) {
+    <section class="kpi-grid">
+      @for (s of stats(); track s.label) {
+        <app-stat-card [label]="s.label" [value]="s.value" [icon]="s.icon" [accent]="s.accent" [subtitle]="s.subtitle" />
+      }
+    </section>
+  }
+
+  <div class="erp-card">
+    <div class="toolbar-card">
+      <div class="filter-toolbar">
+        @if (cfg.statusField && cfg.statusValues) {
+          <div class="segmented-tabs">
+            @for (s of ['All'].concat($any(cfg.statusValues)); track s) {
+              <button type="button" class="segmented-tab" [class.active]="status() === s" (click)="status.set(s)">
+                <span>{{ s }}</span><span class="tab-count tabular-nums">{{ count(s) }}</span>
+              </button>
+            }
+          </div>
+        } @else {
+          <span class="record-count tabular-nums">{{ rows().length }} record(s)</span>
+        }
+        <div class="search-input-wrap">
+          <app-icon name="search" [size]="15" />
+          <input type="search" class="form-control" [placeholder]="'Search ' + cfg.title.toLowerCase() + '...'" [attr.aria-label]="'Search ' + cfg.title" [value]="query()" (input)="query.set($any($event.target).value)" />
+        </div>
+      </div>
+    </div>
+
+    <app-data-table [rows]="rows()" [columns]="columns" [pageSize]="10" [emptyTitle]="'No ' + cfg.title.toLowerCase() + ' found'" [emptySubtitle]="allRows().length ? 'Change the filter or search text.' : 'Use the New ' + cfg.singular + ' button to add the first one.'">
+      @for (c of cfg.columns; track c.key) {
+        <ng-template [appCell]="c.key" let-row>
+          @switch (c.kind) {
+            @case ('badge') { <app-status-badge [label]="'' + c.value(row, store)" /> }
+            @case ('money') { <span class="tabular-nums cell-title">{{ money(+c.value(row, store)) }}</span> }
+            @case ('date') { <span class="tabular-nums">{{ date('' + c.value(row, store)) }}</span> }
+            @case ('expiry') {
+              <div class="cell-stack">
+                <span class="tabular-nums">{{ date('' + c.value(row, store)) }}</span>
+                <app-status-badge [label]="expiryText('' + c.value(row, store))" [tone]="expiryTone('' + c.value(row, store))" />
+              </div>
+            }
+            @default {
+              <div class="cell-stack">
+                @if (c.kind === 'code') { <span class="mono-code">{{ c.value(row, store) }}</span> } @else { <span [class.cell-title]="!!c.sub">{{ c.value(row, store) }}</span> }
+                @if (c.sub) { <span class="cell-sub">{{ c.sub(row, store) }}</span> }
+              </div>
+            }
+          }
+        </ng-template>
+      }
+      <ng-template appCell="__actions" let-row>
+        <div class="row-actions">
+          @for (a of cfg.actions ?? []; track a.label; let i = $index) {
+            @if (!a.show || a.show(row, store)) {
+              <button type="button" class="btn btn-soft btn-sm" (click)="runAction(i, row)">
+                <app-icon [name]="a.icon" [size]="14" /> {{ a.label }}
+              </button>
+            }
+          }
+          <button type="button" class="btn btn-ghost btn-icon" (click)="openEdit(row)" title="Edit" aria-label="Edit"><app-icon name="edit" [size]="15" /></button>
+          <button type="button" class="btn btn-ghost btn-icon" (click)="askDelete(row)" title="Delete" aria-label="Delete"><app-icon name="trash" [size]="15" /></button>
+        </div>
+      </ng-template>
+    </app-data-table>
+  </div>
+</div>
+
+<app-modal-drawer [open]="drawerOpen()" [title]="(editing() ? 'Edit ' : 'New ') + cfg.singular" [subtitle]="cfg.note" maxWidth="760px" (closed)="drawerOpen.set(false)">
+  @if (drawerOpen()) {
+    <form [formGroup]="form" (ngSubmit)="submit()" id="crudForm" novalidate>
+      @if (tabbed) {
+        <div class="form-tabs" role="tablist">
+          @for (s of cfg.sections; track s.title; let i = $index) {
+            <button type="button" role="tab" class="form-tab" [class.active]="activeTab() === i" [class.has-error]="sectionInvalid(s)" [attr.aria-selected]="activeTab() === i" (click)="activeTab.set(i)">
+              {{ s.title }}
+              @if (s.repeat) { <span class="tab-count tabular-nums">{{ arr(s.repeat.key).length }}</span> }
+            </button>
+          }
+        </div>
+      }
+
+      @for (s of cfg.sections; track s.title; let i = $index) {
+        <section class="form-section" [hidden]="tabbed && activeTab() !== i">
+          @if (!tabbed) { <h3 class="form-section-title">{{ s.title }}</h3> }
+
+          @if (s.fields) {
+            <div class="form-grid">
+              @for (f of s.fields; track f.key) {
+                <ng-container *ngTemplateOutlet="fieldTpl; context: { f: f, g: form }" />
+              }
+            </div>
+          }
+
+          @if (s.repeat; as rep) {
+            <div [formArrayName]="rep.key" class="repeat-list">
+              @for (item of arr(rep.key).controls; track item; let j = $index) {
+                <div class="repeat-card">
+                  <div class="repeat-head">
+                    <span>{{ rep.itemLabel }} {{ j + 1 }}</span>
+                    <button type="button" class="btn btn-ghost btn-icon" (click)="removeItem(s, j)" [attr.aria-label]="'Remove ' + rep.itemLabel + ' ' + (j + 1)"><app-icon name="trash" [size]="15" /></button>
+                  </div>
+                  <div class="form-grid">
+                    @for (f of rep.fields; track f.key) {
+                      <ng-container *ngTemplateOutlet="fieldTpl; context: { f: f, g: item }" />
+                    }
+                  </div>
+                </div>
+              } @empty {
+                <p class="repeat-empty">No {{ rep.itemLabel.toLowerCase() }} added yet.</p>
+              }
+              <button type="button" class="btn btn-soft btn-sm" (click)="addItem(s)"><app-icon name="plus" [size]="14" /> Add {{ rep.itemLabel }}</button>
+            </div>
+          }
+        </section>
+      }
+    </form>
+  }
+
+  <div modal-footer>
+    @if (formError()) { <span class="footer-error" role="alert"><app-icon name="alert-triangle" [size]="14" /> {{ formError() }}</span> }
+    <button type="button" class="btn btn-secondary" (click)="drawerOpen.set(false)">Cancel</button>
+    <button type="submit" form="crudForm" class="btn btn-primary">Save {{ cfg.singular }}</button>
+  </div>
+</app-modal-drawer>
+
+<ng-template #fieldTpl let-f="f" let-g="g">
+  <div class="form-field" [class.form-field-full]="f.full || f.type === 'textarea'" [formGroup]="asGroup(g)">
+    <label class="form-label">{{ f.label }} @if (f.required) { <span class="form-required">*</span> }</label>
+    @switch (f.type) {
+      @case ('select') {
+        <app-select [formControlName]="f.key" [options]="optionsFor(f, g)" [placeholder]="'Select ' + f.label.toLowerCase()" />
+      }
+      @case ('textarea') {
+        <textarea class="form-control" rows="2" [formControlName]="f.key" [placeholder]="f.placeholder ?? ''"></textarea>
+      }
+      @case ('file') {
+        <div class="file-row">
+          <label class="btn btn-secondary btn-sm file-btn">
+            <app-icon name="plus" [size]="14" /> Choose file
+            <input type="file" (change)="onFile(f, g, $event)" />
+          </label>
+          <span class="file-name">{{ g.get(f.key)?.value || 'No file chosen' }}</span>
+        </div>
+      }
+      @default {
+        <input class="form-control" [type]="f.type ?? 'text'" [formControlName]="f.key" [placeholder]="f.placeholder ?? ''" [attr.maxlength]="f.maxLength ?? null" [readOnly]="!!f.readonly" (input)="onInput(f, g, $event)" />
+      }
+    }
+    @if (errorOf(f, g); as err) { <span class="form-error">{{ err }}</span> } @else if (f.hint) { <span class="form-hint">{{ f.hint }}</span> }
+  </div>
+</ng-template>
+
+<app-confirm-dialog [open]="!!deleteTarget()" [title]="'Delete ' + cfg.singular.toLowerCase()" [message]="'This ' + cfg.singular.toLowerCase() + ' will be removed permanently.'" (cancelled)="deleteTarget.set(null)" (confirmed)="confirmDelete()" />

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { ModuleNavService } from '../../core/services/module-nav.service';
+import { ErpStore } from '../../core/erp/erp-store.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastContainerComponent } from '../../shared/components/toast-container/toast-container.component';
 import { HeaderComponent } from '../header/header.component';
 import { SidebarComponent } from '../sidebar/sidebar.component';
@@ -10,20 +11,35 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
   standalone: true,
   imports: [RouterOutlet, SidebarComponent, HeaderComponent, ToastContainerComponent],
   template: `
+    @if (store.status() !== 'ready') {
+      <div class="boot-screen" role="status" aria-live="polite">
+        @if (store.status() === 'error') {
+          <div class="boot-card">
+            <h2>Could not load your data</h2>
+            <p>{{ store.loadError() }}</p>
+            <div class="boot-actions">
+              <button type="button" class="btn btn-primary" (click)="store.reload()">Try Again</button>
+              <button type="button" class="btn btn-secondary" (click)="auth.logout()">Sign Out</button>
+            </div>
+          </div>
+        } @else {
+          <div class="boot-card">
+            <span class="boot-spinner" aria-hidden="true"></span>
+            <p>Loading your company data…</p>
+          </div>
+        }
+      </div>
+    } @else {
     <div
       class="erp-shell"
       [class.sidebar-collapsed]="sidebarCollapsed()"
-      [class.no-sidebar]="!nav.activeModule()"
     >
-      <!-- The sidebar only exists inside a module; the home page is full width. -->
-      @if (nav.activeModule()) {
-        <app-sidebar
-          [collapsed]="sidebarCollapsed()"
-          [mobileOpen]="mobileSidebarOpen()"
-          (toggleCollapse)="toggleSidebar()"
-          (closeMobile)="mobileSidebarOpen.set(false)"
-        />
-      }
+      <app-sidebar
+        [collapsed]="sidebarCollapsed()"
+        [mobileOpen]="mobileSidebarOpen()"
+        (toggleCollapse)="toggleSidebar()"
+        (closeMobile)="mobileSidebarOpen.set(false)"
+      />
 
       <div class="erp-main">
         <app-header (toggleMobileSidebar)="toggleMobileSidebar()" />
@@ -34,6 +50,7 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
         </main>
       </div>
     </div>
+    }
 
     <app-toast-container />
   `,
@@ -44,6 +61,13 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
         display: flex;
         background: var(--bg-app);
       }
+      .boot-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg-app); }
+      .boot-card { max-width: 460px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--text-muted); font-size: 14px; }
+      .boot-card h2 { font-size: 20px; color: var(--text-primary); }
+      .boot-actions { display: flex; gap: 10px; margin-top: 8px; }
+      .boot-spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--border-color); border-top-color: var(--primary-600); animation: boot-spin 0.8s linear infinite; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .boot-spinner { animation-duration: 2.4s; } }
       .erp-main {
         flex: 1;
         min-width: 0;
@@ -81,7 +105,13 @@ import { SidebarComponent } from '../sidebar/sidebar.component';
   changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ShellComponent {
-  protected readonly nav = inject(ModuleNavService);
+  protected readonly store = inject(ErpStore);
+  protected readonly auth = inject(AuthService);
+
+  constructor() {
+    void this.store.ensureLoaded();
+  }
+
   protected readonly sidebarCollapsed = signal<boolean>(false);
   protected readonly mobileSidebarOpen = signal<boolean>(false);
 
