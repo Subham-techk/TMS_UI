@@ -22,20 +22,24 @@ export class LoginComponent {
 
   protected readonly busy = signal<boolean>(false);
   protected readonly showPassword = signal<boolean>(false);
+  protected readonly capsLock = signal<boolean>(false);
   protected readonly authError = signal<string | null>(null);
 
-  protected readonly highlights: { icon: IconName; title: string; text: string }[] = [
-    { icon: 'file-text', title: 'Booking to bilty in a minute', text: 'Rates come from the contract; the LR prints with e-way bill and GST details.' },
-    { icon: 'navigation', title: 'Know where every vehicle is', text: 'Trips, advances, expenses, POD and document expiry in one place.' },
-    { icon: 'wallet', title: 'Bill and collect on time', text: 'GST freight invoices, TDS, outstanding and trip-wise profit.' }
-  ];
+  protected readonly highlights = ['Booking & LR', 'Trip & POD', 'GST Billing'] as const;
 
   protected readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(6)]]
   });
 
+  protected checkCapsLock(event: KeyboardEvent): void {
+    if (typeof event.getModifierState === 'function') {
+      this.capsLock.set(event.getModifierState('CapsLock'));
+    }
+  }
+
   protected async submitLogin(): Promise<void> {
+    debugger
     if (this.busy()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();

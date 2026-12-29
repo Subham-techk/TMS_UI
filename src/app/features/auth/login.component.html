@@ -1,80 +1,72 @@
-<div class="login-page">
-  <!-- Brand panel -->
-  <section class="brand-panel">
-    <svg class="panel-art" viewBox="0 0 640 900" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
-      <path
-        d="M-20 780 C 160 760, 140 560, 320 540 S 520 420, 420 300 S 560 120, 680 90"
-        stroke="rgba(255,255,255,0.22)"
-        stroke-width="2.5"
-        stroke-dasharray="2 12"
-        stroke-linecap="round"
-      />
-      <circle cx="420" cy="300" r="6" fill="rgba(255,255,255,0.6)" />
-      <circle cx="610" cy="108" r="8" fill="#e0bb62" />
-    </svg>
+<div class="login-stage">
+  <!-- Ambient 3D orbs on outer stage -->
+  <span class="stage-orb orb-top" aria-hidden="true"></span>
+  <span class="stage-orb orb-bottom" aria-hidden="true"></span>
 
-    <div class="panel-brand">
-      <span class="panel-logo"><app-icon name="truck" [size]="22" /></span>
-      <span>
-        <span class="panel-name">Meridian TMS</span>
-        <span class="panel-sub">Transport &amp; Fleet Management</span>
-      </span>
-    </div>
+  <main class="login-shell">
+    <!-- Left teal showcase with 3D spheres -->
+    <section class="brand-panel">
+      <span class="sphere sphere-hero" aria-hidden="true"></span>
+      <span class="sphere sphere-mid" aria-hidden="true"></span>
+      <span class="sphere sphere-corner" aria-hidden="true"></span>
+      <span class="sphere sphere-gold" aria-hidden="true"></span>
 
-    <div class="panel-body">
-      <h1>Booking, bilty, trip and billing <span class="gold-text">on one screen.</span></h1>
-      <p>One system for Indian transport companies: from the customer's order to the payment in your bank.</p>
-
-      <ul class="highlight-list">
-        @for (h of highlights; track h.title) {
-          <li>
-            <span class="highlight-icon"><app-icon [name]="h.icon" [size]="18" /></span>
-            <span>
-              <span class="highlight-title">{{ h.title }}</span>
-              <span class="highlight-text">{{ h.text }}</span>
-            </span>
-          </li>
-        }
-      </ul>
-    </div>
-
-    <div class="panel-foot">Masters · Booking · LR · Dispatch · POD · Invoice · Payment</div>
-  </section>
-
-  <!-- Sign-in form -->
-  <section class="form-panel">
-    <div class="form-wrap">
-      <div class="mobile-brand">
-        <span class="panel-logo"><app-icon name="truck" [size]="20" /></span>
-        <span class="panel-name">Meridian TMS</span>
+      <div class="panel-brand">
+        <span class="panel-logo"><app-icon name="truck" [size]="21" /></span>
+        <div>
+          <span class="panel-name">Meridian TMS</span>
+          <span class="panel-sub">Transport &amp; Fleet Management</span>
+        </div>
       </div>
 
+      <div class="panel-copy">
+        <span class="welcome-eyebrow">WELCOME</span>
+        <h1>Booking, bilty, trip and billing <span class="gold-text">on one screen.</span></h1>
+        <p>
+          One unified workspace for Indian transport companies — from customer booking and LR dispatch to POD and GST freight billing.
+        </p>
+      </div>
+
+      <div class="panel-pills" aria-label="Core modules">
+        @for (item of highlights; track item) {
+          <span class="module-pill">{{ item }}</span>
+        }
+      </div>
+    </section>
+
+    <!-- Right clean white sign-in panel -->
+    <section class="form-panel">
       <div class="form-head">
-        <h2>Welcome back</h2>
-        <p>Sign in to open your workspace.</p>
+        <h2>Sign in</h2>
+        <p>Enter your work credentials to open your TMS workspace.</p>
       </div>
 
       <form [formGroup]="form" (ngSubmit)="submitLogin()" class="login-form" novalidate>
         <div class="form-field">
-          <label class="form-label" for="login-email">Work email</label>
-          <div class="input-wrap">
-            <app-icon name="mail" [size]="17" class="input-icon" />
+          <div class="input-wrap" [class.is-valid]="form.controls.email.valid && form.controls.email.value">
+            <app-icon name="user" [size]="17" class="input-icon" />
             <input
               id="login-email"
               type="email"
               class="form-control login-input"
+              [class.has-check]="form.controls.email.valid && form.controls.email.value"
               formControlName="email"
-              placeholder="name@company.com"
+              placeholder="Work email (name@company.com)"
+              aria-label="Work email"
               autocomplete="username"
             />
+            @if (form.controls.email.valid && form.controls.email.value) {
+              <span class="valid-badge" aria-hidden="true">
+                <app-icon name="check" [size]="12" />
+              </span>
+            }
           </div>
           @if (form.controls.email.touched && form.controls.email.invalid) {
-            <span class="form-error">Enter a valid email address.</span>
+            <span class="form-error">Enter a valid work email address.</span>
           }
         </div>
 
         <div class="form-field">
-          <label class="form-label" for="login-password">Password</label>
           <div class="input-wrap">
             <app-icon name="lock" [size]="17" class="input-icon" />
             <input
@@ -82,8 +74,12 @@
               [type]="showPassword() ? 'text' : 'password'"
               class="form-control login-input pw-input"
               formControlName="password"
-              placeholder="Enter password"
+              placeholder="Password"
+              aria-label="Password"
               autocomplete="current-password"
+              (keydown)="checkCapsLock($event)"
+              (keyup)="checkCapsLock($event)"
+              (blur)="capsLock.set(false)"
             />
             <button
               type="button"
@@ -91,11 +87,18 @@
               (click)="showPassword.set(!showPassword())"
               [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
             >
-              <app-icon [name]="showPassword() ? 'eye-off' : 'eye'" [size]="17" />
+              {{ showPassword() ? 'HIDE' : 'SHOW' }}
             </button>
           </div>
-          @if (form.controls.password.touched && form.controls.password.invalid) {
-            <span class="form-error">Password must be at least 6 characters.</span>
+          @if (capsLock() || (form.controls.password.touched && form.controls.password.invalid)) {
+            <div class="field-meta">
+              @if (form.controls.password.touched && form.controls.password.invalid) {
+                <span class="form-error">Password must be at least 6 characters.</span>
+              }
+              @if (capsLock()) {
+                <span class="caps-pill">Caps Lock is on</span>
+              }
+            </div>
           }
         </div>
 
@@ -107,15 +110,25 @@
         }
 
         <button type="submit" class="btn btn-primary login-submit" [disabled]="busy()">
-          <span>{{ busy() ? 'Signing in…' : 'Sign in' }}</span>
-          <app-icon name="arrow-right" [size]="17" />
+          @if (busy()) {
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span>Signing in…</span>
+          } @else {
+            <span>Sign in</span>
+          }
         </button>
+
+        <div class="or-divider"><span>or</span></div>
+
+        <a routerLink="/company-registration" class="btn-outline-alt">
+          <app-icon name="building" [size]="16" />
+          <span>Register your company</span>
+        </a>
       </form>
 
-      <p class="register-line">
-        New to Meridian TMS?
-        <a routerLink="/company-registration">Register your company</a>
+      <p class="form-foot">
+        Role-based workspace · Admin, Dispatcher, Accounts &amp; Driver
       </p>
-    </div>
-  </section>
+    </section>
+  </main>
 </div>
